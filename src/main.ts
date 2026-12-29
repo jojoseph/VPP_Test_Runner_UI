@@ -3,7 +3,9 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { listTests } from './catalogue.ts';
+import { projectBrowser } from './pdf.ts';
 import { loadProject } from './project.ts';
+import { readSavedValues } from './saved-values.ts';
 import { startServer } from './server.ts';
 import { buildEnv } from './settings.ts';
 
@@ -21,13 +23,19 @@ try {
     throw new Error('The screens are not built yet. Run "npm run build" first.');
   }
   const project = loadProject(path.join(root, 'projects', 'vpp.json'));
-  await startServer({
+  const app = await startServer({
     project,
     dataFolder: path.join(root, 'data'),
     webFolder,
     port,
     list: () => listTests(project, buildEnv(project, {})),
+    readValues: () => readSavedValues(project),
+    browser: projectBrowser(project),
   });
+  // Closing the app or its window also stops a run and its browsers.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    process.once(signal, () => void app.close().then(() => process.exit(0)));
+  }
   console.log(`Test Runner is open at ${address}\nPress Ctrl+C to close it.`);
   open();
 } catch (error) {

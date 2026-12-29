@@ -7,7 +7,8 @@ import { playwrightCli, type Project } from './project.ts';
 import { redact } from './redact.ts';
 import type { RunEvent } from './reporter.ts';
 import { summarise, type RunResult } from './results.ts';
-import { buildEnv, runOptions, type Settings } from './settings.ts';
+import { buildEnv, runOptions } from './settings.ts';
+import type { Settings } from './settings-rules.ts';
 
 export interface RunRequest {
   project: Project;
@@ -57,7 +58,6 @@ export async function runTests(request: RunRequest): Promise<RunResult> {
       seconds: (Date.now() - startedAt.getTime()) / 1000,
       ...summary,
     };
-    writeFileSync(path.join(dataFolder, 'latest-result.json'), JSON.stringify(result, null, 2));
     return result;
   } finally {
     rmSync(listFile, { force: true });

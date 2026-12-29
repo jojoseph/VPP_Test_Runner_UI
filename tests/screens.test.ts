@@ -1,7 +1,7 @@
 // Uses the built screens in a real browser. Run "npm run build" first.
 import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { listTests, type Catalogue } from '../src/catalogue.ts';
@@ -37,6 +37,17 @@ async function withApp(
     await context.close();
     await app.close();
   }
+}
+
+/** A sample project that Playwright can really run. It borrows this project's packages. */
+function runnableProject() {
+  const project = copyProject();
+  const packages = path.join(project.folder, 'node_modules');
+  symlinkSync(path.join(import.meta.dirname, '../node_modules'), packages, 'junction');
+  const list = () => listTests(project, { ...process.env, TEST_ENV: 'qa' });
+  // Removes only the link, before the copy is deleted.
+  const unlink = () => rmSync(packages, { force: true });
+  return { project, list, unlink };
 }
 
 /** Milliseconds from an action until the screen has been drawn again. */
@@ -221,11 +232,7 @@ test('UI-AC-06: a new test appears while the page is open', async () => {
 });
 
 test('UI-AC-06: a new script file is found through Playwright itself', async () => {
-  const project = copyProject();
-  // The copy needs Playwright, so it borrows this project's packages.
-  const packages = path.join(project.folder, 'node_modules');
-  symlinkSync(path.join(import.meta.dirname, '../node_modules'), packages, 'junction');
-  const list = () => listTests(project, { ...process.env, TEST_ENV: 'qa' });
+  const { project, list, unlink } = runnableProject();
   try {
     await withApp(
       list,
@@ -237,12 +244,12 @@ test('UI-AC-06: a new script file is found through Playwright itself', async () 
         );
         await expect(page.getByLabel('Select all 8 shown')).toBeVisible();
         await expect(page.getByText('EXTRA_001')).toBeVisible();
-        unlinkSync(packages);
+        unlink();
       },
       project,
     );
   } finally {
-    rmSync(packages, { force: true });
+    unlink();
   }
 });
 
@@ -269,4 +276,152 @@ test('UI-AC-09, UI-AC-16: suites are still there after a restart', async () => {
     copyProject(),
     dataFolder,
   );
+});
+
+async function run(page: Page) {
+  await button(page, 'Run').click();
+  await page.locator('dialog .main').click();
+  await expect(page.locator('#live')).toBeVisible();
+  await expect(page.locator('#live')).toBeHidden({ timeout: 20_000 });
+}
+const pick = (page: Page, id: string) => page.getByRole('checkbox', { name: new RegExp(id) });
+const open = (page: Page, name: string) => page.getByRole('link', { name, exact: true }).click();
+const key = (page: Page, status: string) => page.locator(`.head .key.${status}`);
+
+test('UI-AC-01, UI-AC-02, UI-AC-03: settings are optional, checked and used', async () => {
+  const { project, list, unlink } = runnableProject();
+  await withApp(
+    list,
+    async (page) => {
+      // DEMO_006 passes only when the player ID is 42.
+      await pick(page, 'DEMO_006').check();
+      await run(page);
+      await expect(key(page, 'failed')).toHaveText('1 failed');
+
+      await open(page, 'Settings');
+      await expect(page.getByLabel('Player ID')).toHaveAttribute('placeholder', '123456');
+      await page.getByLabel('Launcher URL').fill('http://evil.com');
+      await expect(page.getByText('not on an approved address')).toBeVisible();
+      await open(page, 'Tests');
+      await button(page, 'Run').click();
+      await expect(page.getByLabel('Launcher URL')).toHaveValue('http://evil.com');
+      await page.getByLabel('Launcher URL').fill('');
+
+      await page.getByLabel('Player ID').fill('42');
+      await page.reload();
+      await expect(page.getByLabel('Player ID')).toHaveValue('42');
+      await expect(page.locator('aside').getByText('Entered here')).toHaveCount(1);
+      await open(page, 'Tests');
+      await run(page);
+      await expect(key(page, 'passed')).toHaveText('1 passed');
+      unlink();
+    },
+    project,
+  );
+});
+
+test('UI-AC-10, UI-AC-11, UI-AC-14, UI-AC-19: results are kept for each suite', async () => {
+  const { project, list, unlink } = runnableProject();
+  await withApp(
+    list,
+    async (page, app) => {
+      await pick(page, 'DEMO_001').check();
+      await run(page);
+      await open(page, 'Tests');
+      for (const id of ['DEMO_002', 'DEMO_003', 'DEMO_004']) await pick(page, id).check();
+      await save(page, 'Mixed');
+      await open(page, 'Settings');
+      await page.getByLabel('Retries').selectOption('1');
+      await button(page, 'Save changes').click();
+      await expect(button(page, 'Save changes')).toBeDisabled();
+      await open(page, 'My suites');
+      await run(page);
+
+      await expect(page.locator('.big')).toHaveText('66.7%');
+      for (const status of ['passed', 'flaky', 'failed', 'skipped']) {
+        await expect(key(page, status)).toHaveText(`1 ${status}`);
+      }
+      const download = page.waitForEvent('download');
+      await button(page, 'Summary PDF').click();
+      assert.equal((await download).suggestedFilename(), 'Mixed-summary.pdf');
+      assert.equal(
+        readFileSync(await (await download).path())
+          .subarray(0, 5)
+          .toString(),
+        '%PDF-',
+      );
+
+      await page.getByLabel('Results for').selectOption('Runs without a suite');
+      await expect(page.locator('.head .key')).toHaveText(['1 passed']);
+      await page.getByLabel('Results for').selectOption('Mixed');
+
+      await page.locator('td summary').click();
+      await expect(page.getByText('link removed').first()).toBeVisible();
+      assert.doesNotMatch(await page.content(), /secret-value/);
+      const folder = path.join(app.dataFolder, 'results');
+      assert.equal(readdirSync(folder).length, 2);
+      for (const file of readdirSync(folder)) {
+        assert.doesNotMatch(readFileSync(path.join(folder, file), 'utf8'), /secret-value/);
+      }
+
+      await button(page, 'Select failed tests').click();
+      await expect(count(page)).toHaveText('1 test selected');
+      const cases = page.waitForEvent('download');
+      await button(page, 'Test cases PDF').click();
+      assert.equal((await cases).suggestedFilename(), 'Test-cases.pdf');
+
+      // Deleting a suite removes its results and leaves the others.
+      await open(page, 'My suites');
+      await button(page, 'Delete').click();
+      await button(page, 'Delete suite').click();
+      await expect(page.getByRole('article')).toHaveCount(0);
+      assert.deepEqual(readdirSync(folder), ['none.json']);
+      unlink();
+    },
+    project,
+  );
+});
+
+test('a run can be stopped, and the results say so', async () => {
+  const { project, list, unlink } = runnableProject();
+  const pidFile = path.join(newFolder(), 'child.pid');
+  process.env.CHILD_PID_FILE = pidFile;
+  await withApp(
+    list,
+    async (page) => {
+      await pick(page, 'DEMO_001').check();
+      await pick(page, 'DEMO_005').check();
+      await button(page, 'Run').click();
+      await page.locator('dialog .main').click();
+      await expect(page.getByText('1 of 2 done')).toBeVisible({ timeout: 15_000 });
+      await open(page, 'Tests');
+      await expect(button(page, 'Running…')).toBeDisabled();
+      await open(page, 'Results');
+      await expect.poll(() => existsSync(pidFile)).toBe(true);
+      await button(page, 'Stop run').click();
+      await expect(page.getByText('This run was stopped')).toBeVisible({ timeout: 10_000 });
+      await expect(key(page, 'not-run')).toHaveText('1 not run');
+      assert.throws(() => process.kill(Number(readFileSync(pidFile, 'utf8')), 0));
+      unlink();
+    },
+    project,
+  );
+});
+
+test('closing the app during a run ends the programs of that run', async () => {
+  const { project, list, unlink } = runnableProject();
+  const pidFile = path.join(newFolder(), 'child.pid');
+  process.env.CHILD_PID_FILE = pidFile;
+  await withApp(
+    list,
+    async (page) => {
+      await pick(page, 'DEMO_005').check();
+      await button(page, 'Run').click();
+      await page.locator('dialog .main').click();
+      await expect.poll(() => existsSync(pidFile), { timeout: 15_000 }).toBe(true);
+      unlink();
+    },
+    project,
+  );
+  assert.throws(() => process.kill(Number(readFileSync(pidFile, 'utf8')), 0));
 });

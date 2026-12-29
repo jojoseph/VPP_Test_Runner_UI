@@ -1,5 +1,6 @@
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { chromium } from '@playwright/test';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { buildCatalogue, type Catalogue } from '../src/catalogue.ts';
@@ -17,6 +18,8 @@ export function copyProject(): Project {
     folder,
     exclude: ['framework/'],
     defaultEnvironment: 'qa',
+    environments: ['qa'],
+    valuesScript: '',
     approvedOrigins: ['http://qa.example'],
     maxBrowsers: 2,
     watch: ['specs'],
@@ -49,6 +52,16 @@ export async function openApp(
     webFolder: path.join(import.meta.dirname, '../dist'),
     port: 0,
     list,
+    readValues: async () => ({
+      environment: 'qa',
+      launcherUrl: 'http://qa.example/start',
+      launcherUrls: { qa: 'http://qa.example/start' },
+      playerId: '123456',
+      currency: 'GBP',
+      jurisdiction: 'GB',
+      balanceSymbol: '£',
+    }),
+    browser: chromium,
   });
   const address = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   const close = async () => {

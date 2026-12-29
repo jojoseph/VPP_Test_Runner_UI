@@ -1,35 +1,21 @@
 import { useRef } from 'react';
 import type { ImportCheck } from '../src/server.ts';
-import type { Settings } from '../src/settings.ts';
+import type { SettingName, Settings } from '../src/settings-rules.ts';
 import { writeSuiteFile, type SuiteContent } from '../src/suite-file.ts';
 import type { SavedSuite } from '../src/suites.ts';
-import { post, put, remove } from './api.ts';
+import { post, put, remove, saveFile } from './api.ts';
 import type { Question } from './Dialog.tsx';
+import { settingNames } from './SettingsPage.tsx';
 import { plural, someOf } from './text.ts';
-
-const settingNames: Record<keyof Settings, string> = {
-  environment: 'Environment',
-  launcherUrl: 'Launcher URL',
-  playerId: 'Player ID',
-  currency: 'Currency',
-  jurisdiction: 'Jurisdiction',
-  balanceSymbol: 'Balance symbol',
-  browsers: 'Browsers',
-  retries: 'Retries',
-};
 
 const describe = (settings: Settings) =>
   Object.entries(settings)
-    .map(([name, value]) => `${settingNames[name as keyof Settings]}: ${value}`)
+    .map(([name, value]) => `${settingNames[name as SettingName]}: ${value}`)
     .join(', ') || 'Uses the saved settings';
 
 function download(suites: SuiteContent[]) {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([writeSuiteFile(suites)], { type: 'application/json' }));
-  const name = suites.length === 1 ? suites[0].name : 'all-suites';
-  link.download = `${name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'suite'}.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  const content = new Blob([writeSuiteFile(suites)], { type: 'application/json' });
+  saveFile(content, suites.length === 1 ? suites[0].name : 'all-suites', 'json');
 }
 
 interface Props {
@@ -39,12 +25,25 @@ interface Props {
   loading: boolean;
   ask: (question: Question) => void;
   tell: (message: string) => void;
+  running: boolean;
+  onRun: (suite: SavedSuite) => void;
   onOpen: (suite: SavedSuite) => void;
   onNew: () => void;
   reload: () => Promise<void>;
 }
 
-export function SuitesPage({ suites, known, loading, ask, tell, onOpen, onNew, reload }: Props) {
+export function SuitesPage({
+  suites,
+  known,
+  loading,
+  ask,
+  tell,
+  running,
+  onRun,
+  onOpen,
+  onNew,
+  reload,
+}: Props) {
   const picker = useRef<HTMLInputElement>(null);
 
   function rename(suite: SavedSuite) {
@@ -74,7 +73,7 @@ export function SuitesPage({ suites, known, loading, ask, tell, onOpen, onNew, r
   function askDelete(suite: SavedSuite) {
     ask({
       title: `Delete ${suite.name}?`,
-      body: <p>The test cases are not deleted.</p>,
+      body: <p>Its latest results are deleted too. The test cases are not deleted.</p>,
       ok: 'Delete suite',
       onOk: async () => {
         await remove(`suites/${suite.id}`);
@@ -171,7 +170,10 @@ export function SuitesPage({ suites, known, loading, ask, tell, onOpen, onNew, r
               )}
             </div>
             <div className="row">
-              <button className="main" disabled={loading} onClick={() => onOpen(suite)}>
+              <button className="main" disabled={loading || running} onClick={() => onRun(suite)}>
+                Run
+              </button>
+              <button disabled={loading} onClick={() => onOpen(suite)}>
                 Open
               </button>
               <button onClick={() => rename(suite)}>Rename</button>

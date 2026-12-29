@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { SavedResult } from '../src/result-store.ts';
 import type { AppState } from '../src/server.ts';
+import { noSuite } from '../src/results.ts';
+import { findProblem, type Settings } from '../src/settings-rules.ts';
 import type { SavedSuite } from '../src/suites.ts';
-import { loadState, post, put } from './api.ts';
+import { duration, estimate } from '../src/summary.ts';
+import { downloadPdf, loadState, post, put } from './api.ts';
 import { Dialog, type Question } from './Dialog.tsx';
-import { sameIds, type Filter } from './selection.ts';
+import { ResultsPage } from './ResultsPage.tsx';
+import { sameIds, sameSettings, type Filter } from './selection.ts';
+import { savedFor, SettingsPage } from './SettingsPage.tsx';
 import { SuitesPage } from './SuitesPage.tsx';
 import { TestsPage } from './TestsPage.tsx';
 import { plural, someOf } from './text.ts';
@@ -17,16 +23,20 @@ interface Toast {
 interface Draft {
   ids: string[];
   suiteId: string;
+  /** Used when no suite is open. */
+  settings: Settings;
+  /** Unsaved settings of the open suite. */
+  suiteSettings?: Settings;
 }
 
 function readDraft(): Draft {
   try {
     const draft = JSON.parse(localStorage.getItem('draft') ?? '') as Draft;
-    if (Array.isArray(draft.ids)) return draft;
+    if (Array.isArray(draft.ids)) return { ...draft, settings: draft.settings ?? {} };
   } catch {
     // Nothing is saved yet, or it cannot be read.
   }
-  return { ids: [], suiteId: '' };
+  return { ids: [], suiteId: '', settings: {} };
 }
 
 const startFilter: Filter = { suite: 'regression', words: '', area: '', only: '' };
@@ -38,6 +48,9 @@ export function App() {
   const [draft] = useState(readDraft);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(draft.ids));
   const [suiteId, setSuiteId] = useState(draft.suiteId);
+  const [ownSettings, setOwnSettings] = useState(draft.settings);
+  const [suiteSettings, setSuiteSettings] = useState(draft.suiteSettings);
+  const [slot, setSlot] = useState('');
   const [filter, setFilter] = useState<Filter>(startFilter);
   const [question, setQuestion] = useState<Question>();
   const [toast, setToast] = useState<Toast>();
@@ -52,7 +65,9 @@ export function App() {
     [selected, known],
   );
   const suite = state?.suites.find((item) => item.id === suiteId);
-  const changed = useMemo(
+  const settings = suite ? (suiteSettings ?? suite.settings) : ownSettings;
+  const settingsChanged = !!suite && !sameSettings(settings, suite.settings);
+  const testsChanged = useMemo(
     () =>
       !!suite &&
       !state!.loading &&
@@ -62,6 +77,7 @@ export function App() {
       ),
     [suite, chosen, known, state],
   );
+  const changed = testsChanged || settingsChanged;
 
   // Lets the loader below see the latest values without restarting.
   const latest = useRef({ state, selected, suiteId });
@@ -88,7 +104,12 @@ export function App() {
   useEffect(() => {
     void load();
     const events = new EventSource('/api/events');
-    events.onmessage = () => void load();
+    events.onmessage = (event) => {
+      const message = JSON.parse(event.data) as Pick<AppState, 'run'>;
+      // Progress comes often, so it carries its own figures.
+      if (message.run) setState((now) => now && { ...now, run: message.run });
+      else void load();
+    };
     events.onopen = () => void load();
     events.onerror = () => setProblem('The app is not running. Start it again to continue.');
     const onHash = () => setPage(location.hash);
@@ -101,11 +122,19 @@ export function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('draft', JSON.stringify({ ids: [...selected], suiteId }));
+      localStorage.setItem(
+        'draft',
+        JSON.stringify({
+          ids: [...selected],
+          suiteId,
+          settings: ownSettings,
+          suiteSettings,
+        } satisfies Draft),
+      );
     } catch {
       // The app still works without it.
     }
-  }, [selected, suiteId]);
+  }, [selected, suiteId, ownSettings, suiteSettings]);
 
   useEffect(() => {
     const timer = setTimeout(() => setToast(undefined), 6000);
@@ -138,6 +167,7 @@ export function App() {
     const open = () => {
       setSelected(new Set(target.ids));
       setSuiteId(target.id);
+      setSuiteSettings(undefined);
       setFilter({ ...startFilter, only: 'selected' });
       location.hash = 'tests';
     };
@@ -170,6 +200,7 @@ export function App() {
   function closeSuite() {
     leaveSuite(() => {
       setSuiteId('');
+      setSuiteSettings(undefined);
       setSelected(new Set());
       setFilter(startFilter);
       location.hash = 'tests';
@@ -182,10 +213,10 @@ export function App() {
       ok: 'Save suite',
       name: '',
       onOk: async (name) => {
-        const settings = suite?.settings ?? {};
         const saved = await post<SavedSuite>('suites', { name, ids: [...chosen], settings });
         await load();
         setSuiteId(saved.id);
+        setSuiteSettings(undefined);
         setToast({ message: `Saved ${saved.name}` });
       },
     });
@@ -193,26 +224,115 @@ export function App() {
 
   async function saveChanges() {
     try {
-      await put(`suites/${suite!.id}`, { ids: [...chosen] });
+      await put(`suites/${suite!.id}`, {
+        // Tests that are missing on this PC stay in the suite unless its tests were changed.
+        ids: testsChanged ? [...chosen] : suite!.ids,
+        settings,
+      });
       await load();
+      setSuiteSettings(undefined);
       setToast({ message: `Saved ${suite!.name}` });
     } catch (error) {
       setToast({ message: (error as Error).message });
     }
   }
 
-  const onSuites = page === '#suites';
+  function askToRun(ids: string[], using: Settings, target?: SavedSuite, unsaved = false) {
+    const { limits, timings } = state!;
+    const problem = findProblem(limits, using);
+    if (problem) {
+      setToast({ message: `Check the settings. ${problem.message}` });
+      if (target?.id === suite?.id) location.hash = 'settings';
+      return;
+    }
+    const present = ids.filter((id) => known.has(id));
+    const missing = ids.filter((id) => !known.has(id));
+    if (!present.length) {
+      return setToast({ message: 'None of these tests are in the scripts on this PC.' });
+    }
+    const browsers = using.browsers ?? 1;
+    const environment = using.environment ?? savedFor(state!, using).environment;
+    setQuestion({
+      title: `Run ${plural(present.length)}?`,
+      body: (
+        <>
+          <p>
+            On {environment.toUpperCase()} with{' '}
+            {browsers === 1 ? '1 browser' : `${browsers} browsers`}. This takes about{' '}
+            {duration(estimate(present, timings, browsers))}.
+          </p>
+          <p>
+            QA supports {limits.maxBrowsers} browsers in total, so check that no one else is running
+            too many tests.
+          </p>
+          {unsaved && <p>Your unsaved changes to {target!.name} are used in this run.</p>}
+          {missing.length > 0 && (
+            <p className="err">Left out, not in the scripts on this PC: {someOf(missing)}.</p>
+          )}
+          <p>
+            The previous results of {target ? target.name : 'runs without a suite'} are replaced.
+          </p>
+        </>
+      ),
+      ok: 'Run',
+      onOk: async () => {
+        await post('runs', { ids: present, settings: using, suiteId: target?.id });
+        await load();
+        setSlot(target?.id ?? noSuite);
+        location.hash = 'results';
+      },
+    });
+  }
+
+  function selectFailed(result: SavedResult) {
+    const select = () => {
+      const failed = result.tests.filter((test) => test.status === 'failed').map(({ id }) => id);
+      setSuiteId('');
+      setSuiteSettings(undefined);
+      setSelected(new Set(failed));
+      setOwnSettings(result.settings);
+      setFilter({ ...startFilter, only: 'selected' });
+      location.hash = 'tests';
+      setToast({ message: `${plural(failed.length)} selected, with the settings of that run` });
+    };
+    // Nothing is lost when the selection is the one that was just run.
+    const sameRun =
+      sameIds(
+        chosen,
+        result.tests.map((test) => test.id),
+      ) && !suite;
+    if (sameRun) select();
+    else leaveSuite(select);
+  }
+
+  async function savePdf(path: string, name: string, body?: object) {
+    try {
+      await downloadPdf(path, name, body);
+    } catch (error) {
+      setToast({ message: (error as Error).message });
+    }
+  }
+
+  const pages = ['tests', 'suites', 'settings', 'results'];
+  const now = pages.includes(page.slice(1)) ? page.slice(1) : 'tests';
+  // Shows the run in progress first, then the latest result, unless the user chose another.
+  const slotExists = slot === noSuite || state?.suites.some((item) => item.id === slot);
+  const shownSlot = slotExists ? slot : (state?.run?.slot ?? state?.results[0]?.slot ?? noSuite);
   return (
     <>
       <header>
         <h1>Test Runner</h1>
         <nav aria-label="Main">
-          <a href="#tests" aria-current={onSuites ? undefined : 'page'}>
-            Tests
-          </a>
-          <a href="#suites" aria-current={onSuites ? 'page' : undefined}>
-            My suites
-          </a>
+          {[
+            ['tests', 'Tests'],
+            ['suites', 'My suites'],
+            ['settings', 'Settings'],
+            ['results', 'Results'],
+          ].map(([id, name]) => (
+            <a key={id} href={`#${id}`} aria-current={now === id ? 'page' : undefined}>
+              {name}
+            </a>
+          ))}
         </nav>
         <small>{state?.project}</small>
       </header>
@@ -224,13 +344,37 @@ export function App() {
       <main>
         {!state ? (
           <p className="empty">Opening…</p>
-        ) : onSuites ? (
+        ) : now === 'settings' ? (
+          <SettingsPage
+            state={state}
+            settings={settings}
+            setSettings={suite ? setSuiteSettings : setOwnSettings}
+            suiteName={suite?.name}
+            changed={settingsChanged}
+            onSave={() => void saveChanges()}
+          />
+        ) : now === 'results' ? (
+          <ResultsPage
+            state={state}
+            slot={shownSlot}
+            setSlot={setSlot}
+            tell={(message) => setToast({ message })}
+            onSelectFailed={selectFailed}
+            onPdf={savePdf}
+          />
+        ) : now === 'suites' ? (
           <SuitesPage
             suites={state.suites}
             known={known}
             loading={!known.size}
             ask={setQuestion}
             tell={(message) => setToast({ message })}
+            running={!!state.run}
+            onRun={(target) =>
+              target.id === suite?.id
+                ? askToRun(testsChanged ? [...chosen] : target.ids, settings, target, changed)
+                : askToRun(target.ids, target.settings, target)
+            }
             onOpen={openSuite}
             onNew={newSuite}
             reload={load}
@@ -245,6 +389,14 @@ export function App() {
             suite={suite}
             changed={changed}
             onSave={() => (suite ? void saveChanges() : saveAsNew())}
+            running={!!state.run}
+            onRun={() => askToRun([...chosen], settings, suite, changed)}
+            onPdf={() =>
+              void savePdf('tests/pdf', 'Test cases', {
+                ids: [...chosen],
+                name: suite?.name ?? 'Selected tests',
+              })
+            }
             onSaveNew={saveAsNew}
             onCloseSuite={closeSuite}
           />

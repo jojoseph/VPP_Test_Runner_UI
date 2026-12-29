@@ -28,6 +28,9 @@ interface Props {
   suite?: SavedSuite;
   changed: boolean;
   onSave: () => void;
+  running: boolean;
+  onRun: () => void;
+  onPdf: () => void;
   onSaveNew: () => void;
   onCloseSuite: () => void;
 }
@@ -274,17 +277,19 @@ export function TestsPage(props: Props) {
           </b>
         </div>
         <span className="push" />
+        <button disabled={!selected.size} onClick={props.onPdf}>
+          Test cases PDF
+        </button>
         {suite && (
           <button disabled={!selected.size} onClick={props.onSaveNew}>
             Save as new suite
           </button>
         )}
-        <button
-          className="main"
-          disabled={!selected.size || (!!suite && !changed)}
-          onClick={props.onSave}
-        >
+        <button disabled={!selected.size || (!!suite && !changed)} onClick={props.onSave}>
           {suite ? 'Save changes' : 'Save as suite'}
+        </button>
+        <button className="main" disabled={!selected.size || props.running} onClick={props.onRun}>
+          {props.running ? 'Running…' : 'Run'}
         </button>
       </div>
     </section>

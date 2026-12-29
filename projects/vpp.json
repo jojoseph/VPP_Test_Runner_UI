@@ -5,5 +5,7 @@
   "defaultEnvironment": "qa",
   "approvedOrigins": ["http://vpp-coredev-qa2-behaviour-proxy.inseincvirtuals.com"],
   "maxBrowsers": 2,
-  "watch": ["tests"]
+  "watch": ["tests"],
+  "environments": ["qa"],
+  "valuesScript": "vpp-values.mjs"
 }

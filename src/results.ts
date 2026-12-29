@@ -1,5 +1,8 @@
 import type { RunEvent } from './reporter.ts';
 
+/** The place for results of runs that do not belong to a saved suite. */
+export const noSuite = 'none';
+
 export type Status = 'passed' | 'failed' | 'flaky' | 'skipped' | 'not run';
 
 export interface TestResult {

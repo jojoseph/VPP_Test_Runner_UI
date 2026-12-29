@@ -15,6 +15,8 @@ function project(env = ''): Project {
     folder,
     exclude: [],
     defaultEnvironment: 'qa',
+    environments: ['qa'],
+    valuesScript: '',
     approvedOrigins: ['http://qa.example'],
     maxBrowsers: 2,
     watch: [],
@@ -43,8 +45,9 @@ test('UI-AC-03: only approved addresses are accepted, wherever they were set', (
     'http://qa.example@evil.com/',
     'file:///c:/x',
     'nonsense',
+    'http://qa.example/?launchToken=secret',
   ]) {
-    assert.throws(() => buildEnv(project(), { launcherUrl: url }, {}), /approved/, url);
+    assert.throws(() => buildEnv(project(), { launcherUrl: url }, {}), /approved|Remove the/, url);
   }
   assert.throws(() => buildEnv(project(), {}, { LAUNCHER_URL: 'http://evil.com' }), /approved/);
   assert.throws(() => buildEnv(project('LAUNCHER_URL=http://evil.com'), {}, {}), /approved/);

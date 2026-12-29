@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import { summaryHtml } from '../src/pdf.ts';
+import type { SavedResult } from '../src/result-store.ts';
+import type { Status } from '../src/results.ts';
+import { duration, estimate, failuresByArea, passRate, shortReason } from '../src/summary.ts';
+import { newFolder } from './helpers.ts';
+
+const counts = (changes: Partial<Record<Status, number>>) => ({
+  counts: { passed: 0, failed: 0, flaky: 0, skipped: 0, 'not run': 0, ...changes },
+});
+const failure = (id: string, area: string, title = 'opens') =>
+  ({ id, area, title, status: 'failed', seconds: 1, error: 'Error: broken' }) as const;
+
+test('the pass rate leaves out skipped tests and never rounds up to 100%', () => {
+  assert.equal(passRate(counts({ passed: 1, flaky: 1, skipped: 5 })), '100%');
+  assert.equal(passRate(counts({ passed: 2, failed: 1 })), '66.7%');
+  assert.equal(passRate(counts({ passed: 2499, failed: 1 })), '99.9%');
+  assert.equal(passRate(counts({ skipped: 1, 'not run': 3 })), 'No result');
+});
+
+test('failures are counted by area, most first', () => {
+  const tests = [failure('A_001', 'Login'), failure('B_001', 'Lobby'), failure('B_002', 'Lobby')];
+  assert.deepEqual(failuresByArea({ tests }), [
+    ['Lobby', 2],
+    ['Login', 1],
+  ]);
+});
+
+test('errors become one plain sentence', () => {
+  const visible = `Error: expect(locator).toBeVisible() failed
+
+Locator: locator('#appIframe').contentFrame().getByRole('heading', { name: 'An Error has occurred' })
+Expected: visible
+Timeout: 30000ms`;
+  assert.equal(shortReason(visible), '"An Error has occurred" did not appear within 30 seconds.');
+  assert.equal(
+    shortReason('Error: expect(received).toBe(expected)\n\nExpected: 1\nReceived: 0'),
+    'Expected 1, but found 0',
+  );
+  assert.match(shortReason('Test timeout of 60000ms exceeded.'), /longer than 60 seconds/);
+  assert.equal(shortReason('TypeError: x is undefined\n  at y'), 'x is undefined');
+  assert.equal(shortReason(), 'No reason was given.');
+});
+
+test('the expected time uses earlier runs, then a usual time', () => {
+  assert.equal(estimate(['A_001', 'A_002'], {}), 50);
+  assert.equal(estimate(['A_001', 'A_002'], { A_001: 10 }, 2), 10);
+  assert.equal(duration(59.8), '1 min');
+  assert.equal(duration(27000), '7 h 30 min');
+});
+
+test('UI-AC-11: the PDF treats titles as text and leaves out settings', () => {
+  const result: SavedResult = {
+    state: 'stopped',
+    startedAt: '2026-12-29T10:00:00Z',
+    seconds: 5,
+    ...counts({ failed: 1 }),
+    errors: [],
+    environment: 'qa',
+    settings: { playerId: 'player-42' },
+    tests: [failure('A_001', 'Login', '<img src=x onerror=alert(1)>')],
+  };
+  const html = summaryHtml('VPP', 'A & B', result);
+  assert.match(html, /&lt;img src=x/);
+  assert.match(html, /A &amp; B/);
+  assert.match(html, /stopped before it finished/);
+  assert.doesNotMatch(html, /<img|player-42/);
+});
+
+test('saved values come from the automation project, without the end of the URL', () => {
+  const folder = newFolder();
+  mkdirSync(path.join(folder, 'environments'));
+  mkdirSync(path.join(folder, 'test-data'));
+  writeFileSync(path.join(folder, 'package.json'), '{"type":"module"}');
+  writeFileSync(path.join(folder, '.env'), 'PLAYER_ID=7\nLAUNCHER_URL=http://a.b/c?token=x\n');
+  writeFileSync(
+    path.join(folder, 'environments/index.ts'),
+    "export const environments = { qa: { launcherUrl: 'http://a.b/' } };",
+  );
+  writeFileSync(
+    path.join(folder, 'test-data/player.ts'),
+    'export const player = { id: process.env.PLAYER_ID, currency: "GBP" };',
+  );
+  const { LAUNCHER_URL: _url, PLAYER_ID: _id, ...env } = process.env;
+  const script = path.join(import.meta.dirname, '../projects/vpp-values.mjs');
+  const output = execFileSync(process.execPath, [script, folder], {
+    env: { ...env, TEST_ENV: 'qa' },
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const values = JSON.parse(output.toString());
+  assert.equal(values.playerId, '7');
+  assert.equal(values.launcherUrl, 'http://a.b/c');
+});

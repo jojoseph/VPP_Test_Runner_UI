@@ -1,5 +1,5 @@
 // The file that QAs send to each other. Used by both the service and the screens.
-import type { Settings } from './settings.ts';
+import type { Settings } from './settings-rules.ts';
 
 export interface SuiteContent {
   name: string;

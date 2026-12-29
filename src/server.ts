@@ -2,10 +2,17 @@ import { randomBytes } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 import fastifyStatic from '@fastify/static';
 import fastify, { type FastifyInstance } from 'fastify';
+import type { BrowserType } from '@playwright/test';
 import type { Catalogue } from './catalogue.ts';
 import { LiveCatalogue } from './live-catalogue.ts';
+import { makePdf, summaryHtml, testCasesHtml } from './pdf.ts';
 import type { Project } from './project.ts';
-import { readSuiteFile, SuiteStore, UserError, type SavedSuite } from './suites.ts';
+import { ResultStore, type SavedResult } from './result-store.ts';
+import { noSuite } from './results.ts';
+import { RunManager, type RunProgress } from './run-manager.ts';
+import type { SavedValues } from './saved-values.ts';
+import type { SettingLimits } from './settings-rules.ts';
+import { checkSuite, readSuiteFile, SuiteStore, UserError, type SavedSuite } from './suites.ts';
 
 /** Everything the screens show. */
 export interface AppState {
@@ -17,6 +24,14 @@ export interface AppState {
   loading: boolean;
   newIds: string[];
   suites: SavedSuite[];
+  limits: SettingLimits;
+  savedValues?: SavedValues;
+  run?: RunProgress;
+  runError?: { slot: string; message: string };
+  /** Which results exist. The results themselves are read when they are shown. */
+  results: { slot: string; startedAt: string }[];
+  /** Seconds that each test took on this PC. */
+  timings: Record<string, number>;
 }
 
 export interface ImportCheck {
@@ -32,6 +47,9 @@ export interface ServerOptions {
   webFolder: string;
   port: number;
   list: () => Promise<Catalogue>;
+  readValues: () => Promise<SavedValues>;
+  /** Makes the PDFs. */
+  browser: BrowserType;
 }
 
 export async function startServer(options: ServerOptions): Promise<FastifyInstance> {
@@ -39,10 +57,27 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
   const app = fastify({ bodyLimit: 5 * 1024 * 1024, forceCloseConnections: true });
   const token = randomBytes(32).toString('hex');
   const listeners = new Set<ServerResponse>();
-  const announce = () => listeners.forEach((listener) => listener.write('data: changed\n\n'));
+  const send = (data: unknown) =>
+    listeners.forEach((listener) => listener.write(`data: ${JSON.stringify(data)}\n\n`));
+  const announce = () => send({});
 
   const suites = new SuiteStore(project, options.dataFolder);
-  const live = new LiveCatalogue(project, options.dataFolder, options.list, announce);
+  let savedValues: SavedValues | undefined;
+  const list = async () => {
+    const [catalogue, values] = await Promise.all([options.list(), options.readValues()]);
+    savedValues = values;
+    return catalogue;
+  };
+  const live = new LiveCatalogue(project, options.dataFolder, list, announce);
+  const results = new ResultStore(options.dataFolder);
+  const runs = new RunManager(
+    project,
+    options.dataFolder,
+    results,
+    () => send({ run: runs.progress }),
+    announce,
+  );
+  runs.savedEnvironment = () => savedValues?.environment ?? project.defaultEnvironment;
 
   // Only this app's own page may use the service. The exact host blocks other sites
   // that point their name at this PC, and the token blocks requests sent by other pages.
@@ -82,6 +117,16 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
       loading: live.loading,
       newIds: live.newIds,
       suites: suites.all(),
+      limits: {
+        environments: project.environments,
+        approvedOrigins: project.approvedOrigins,
+        maxBrowsers: project.maxBrowsers,
+      },
+      savedValues,
+      run: runs.progress,
+      runError: runs.error,
+      results: results.list(),
+      timings: results.timings(),
     };
   });
 
@@ -109,7 +154,12 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
     return suite;
   });
   app.delete<{ Params: { id: string } }>('/api/suites/:id', (request) => {
-    suites.remove(request.params.id);
+    const { id } = request.params;
+    if (runs.progress?.slot === id) {
+      throw new UserError('This suite is running. Stop the run before deleting it.');
+    }
+    suites.remove(id);
+    results.remove(id);
     announce();
     return {};
   });
@@ -132,9 +182,52 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
     return {};
   });
 
+  type RunBody = { ids?: unknown; settings?: unknown; suiteId?: unknown };
+  app.post<{ Body: RunBody }>('/api/runs', (request) => {
+    const { suiteId } = request.body;
+    const suite = suiteId ? suites.find(String(suiteId)) : undefined;
+    const name = suite?.name ?? 'This run';
+    const { ids, settings } = checkSuite(project, { ...request.body, name });
+    runs.start(live.current, ids, settings, suite?.id);
+    announce();
+    return {};
+  });
+  app.post('/api/runs/stop', () => {
+    runs.stop();
+    return {};
+  });
+
+  /** Accepts only a saved suite or the place for runs without one, never a file path. */
+  function readResult(slot: string): { name: string; result: SavedResult } {
+    const name = slot === noSuite ? 'Run without a suite' : suites.find(slot).name;
+    const result = results.get(slot);
+    if (!result) throw new UserError('There are no results yet.');
+    return { name, result };
+  }
+  app.get<{ Params: { slot: string } }>('/api/results/:slot', (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return readResult(request.params.slot).result;
+  });
+  app.post<{ Params: { slot: string } }>('/api/results/:slot/pdf', async (request, reply) => {
+    const { name, result } = readResult(request.params.slot);
+    const pdf = await makePdf(options.browser, summaryHtml(project.name, name, result));
+    return reply.type('application/pdf').send(pdf);
+  });
+  app.post<{ Body: { ids?: unknown; name?: unknown } }>(
+    '/api/tests/pdf',
+    async (request, reply) => {
+      const { name, ids } = checkSuite(project, request.body);
+      const wanted = new Set(ids);
+      const tests = live.current.tests.filter((test) => wanted.has(test.id));
+      const pdf = await makePdf(options.browser, testCasesHtml(project.name, name, tests));
+      return reply.type('application/pdf').send(pdf);
+    },
+  );
+
   await app.register(fastifyStatic, { root: options.webFolder });
   app.addHook('onClose', async () => {
     live.stop();
+    await runs.close();
     for (const listener of listeners) listener.end();
   });
 

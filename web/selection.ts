@@ -1,5 +1,6 @@
 // Selection rules, kept apart from the screens so they can be tested alone.
 import type { SuiteName, TestCase } from '../src/catalogue.ts';
+import type { Settings } from '../src/settings-rules.ts';
 
 export interface Filter {
   suite: SuiteName;
@@ -61,6 +62,12 @@ export function rangeIds(rows: Row[], from: string, to: string): string[] {
   const ids = rows.flatMap((row) => (row.kind === 'test' ? [row.test.id] : []));
   const [start, end] = [ids.indexOf(from), ids.indexOf(to)].sort((a, b) => a - b);
   return start < 0 ? [to] : ids.slice(start, end + 1);
+}
+
+/** Compares settings without looking at the order of the fields. */
+export function sameSettings(a: Settings, b: Settings): boolean {
+  const text = (settings: Settings) => JSON.stringify(Object.entries(settings).sort());
+  return text(a) === text(b);
 }
 
 export function sameIds(a: Iterable<string>, b: Iterable<string>): boolean {

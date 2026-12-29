@@ -9,6 +9,10 @@ export interface Project {
   /** Test files that are not offered to users, by the start of their path. */
   exclude: string[];
   defaultEnvironment: string;
+  /** Environments that the user can choose. */
+  environments: string[];
+  /** Script in the projects folder that prints the values saved in the automation project. */
+  valuesScript: string;
   /** Scheme, host and port of every address that tests may use. */
   approvedOrigins: string[];
   maxBrowsers: number;

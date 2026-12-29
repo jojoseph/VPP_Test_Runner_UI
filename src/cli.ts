@@ -4,7 +4,11 @@ import { parseArgs } from 'node:util';
 import { listTests, type SuiteName } from './catalogue.ts';
 import { loadProject } from './project.ts';
 import { runTests } from './runner.ts';
-import { buildEnv, type Settings } from './settings.ts';
+import { readSavedValues } from './saved-values.ts';
+import { ResultStore } from './result-store.ts';
+import { noSuite } from './results.ts';
+import { buildEnv } from './settings.ts';
+import type { Settings } from './settings-rules.ts';
 
 const usage = `Usage:
   npm run runner -- list
@@ -80,6 +84,8 @@ async function main(): Promise<void> {
       }
     },
   });
+  const environment = settings.environment ?? (await readSavedValues(project)).environment;
+  new ResultStore(`${root}data`).save(noSuite, result, catalogue.tests, settings, environment);
   const counts = Object.entries(result.counts).map(([status, count]) => `${count} ${status}`);
   console.log(`Run ${result.state} in ${result.seconds.toFixed(0)}s: ${counts.join(', ')}`);
   for (const error of result.errors) console.log(error);

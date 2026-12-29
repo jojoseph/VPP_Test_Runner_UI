@@ -13,6 +13,8 @@ const project: Project = {
   folder: path.join(import.meta.dirname, 'fixture'),
   exclude: ['framework/'],
   defaultEnvironment: 'qa',
+  environments: ['qa'],
+  valuesScript: '',
   approvedOrigins: [],
   maxBrowsers: 2,
   watch: ['specs'],
@@ -50,7 +52,7 @@ test('UI-AC-08, UI-AC-10, UI-AC-14: runs exactly the selection and reports it', 
     ],
   );
   assert.equal(result.browsers, 1);
-  const saved = readFileSync(path.join(dataFolder, 'latest-result.json'), 'utf8');
+  const saved = JSON.stringify(result);
   assert.match(saved, /link removed/);
   assert.doesNotMatch(saved, /secret-value/);
 });

@@ -141,3 +141,18 @@ test('UI-AC-06: a changed script refreshes the list, and an error keeps the last
   await until(async () => (await state()).catalogueError, 'error');
   assert.equal((await state()).catalogue.tests.length, 4);
 });
+
+test('runs and results accept only known tests, settings and places', async () => {
+  for (const body of [
+    { ids: [] },
+    { ids: ['CASE_001'], settings: { environment: 'live' } },
+    { ids: ['CASE_001'], suiteId: 'unknown' },
+  ]) {
+    assert.equal((await send('POST', 'runs', body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await fetch(`${app.address}/api/results/none`)).status, 400);
+  assert.equal((await fetch(`${app.address}/api/results/..%2Fsuites`)).status, 400);
+  assert.equal((await send('POST', 'runs', { ids: ['CASE_999'] })).status, 200);
+  await until(async () => (await state()).runError, 'reason');
+  assert.match((await state()).runError!.message, /CASE_999/);
+});
