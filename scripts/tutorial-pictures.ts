@@ -56,7 +56,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 760 } });
   const open = async (name: string, heading: string) => {
     await page.getByRole('link', { name, exact: true }).click();
-    await page.getByRole('heading', { name: heading }).waitFor();
+    await page.getByRole('heading', { name: heading, exact: true }).waitFor();
   };
   const picture = (name: string) => page.screenshot({ path: path.join(target, `${name}.png`) });
 
@@ -73,6 +73,10 @@ try {
   await page.locator('aside .part').screenshot({ path: path.join(target, '6-scripts.png') });
   await open('My suites', 'My suites');
   await picture('4-my-suites');
+  await open('CI/CD', 'CI/CD');
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await page.locator('pre').waitFor();
+  await picture('7-ci-cd');
   await open('Results', 'Daily launch check results');
   await page.locator('.big').waitFor();
   await picture('5-results');

@@ -2,21 +2,15 @@
 
 A separate app that lists, selects and runs the Playwright tests in `VPP_PW_Automation`. That project is not changed and works without this one.
 
-Status: stage 4, without the installer. You can select, save and run tests, change settings, see and download results, and update the test scripts. The installer and CI/CD are not built yet. How to use the app is in `../AutomatioFW/tutorialUI.md`. The plan is in `../AutomatioFW/UI_PLAN.md`.
-
-## Set up
-
-1. Keep this folder next to `VPP_PW_Automation`, and run `npm ci` in both.
-2. Run `npx playwright install chromium` in `VPP_PW_Automation`. To run this project's own checks, run it here too.
-3. Here, run `npm run build`. Repeat it after changing the screens.
+Status: all five stages are built. The GitHub Actions workflow has not run on GitHub yet. How to use the app is in `../AutomatioFW/tutorialUI.md`. The plan is in `../AutomatioFW/UI_PLAN.md`.
 
 ## Open the app
 
-```powershell
-npm start
-```
+Keep this folder next to `VPP_PW_Automation`, and double-click **Start Test Runner**. The first start installs what is missing.
 
-The browser opens `http://127.0.0.1:4780`. Only this PC can reach it. Keep the PowerShell window open, and press Ctrl+C there to close the app.
+After that, `npm start` also opens it. The address is `http://127.0.0.1:4780`, and only this PC can reach it. Close the black window to close the app.
+
+`npm run package` makes one zip with this app and the test scripts, for a new PC.
 
 - New and changed tests appear by themselves.
 - Suites are saved in `data/suites.json`. Use Export and Import to share them.
@@ -42,7 +36,7 @@ Update `../AutomatioFW/tutorialUI.md` in the same change. If a screen looks diff
 
 ## Check changes
 
-`npm run check` checks types and formatting, and runs the tests. It uses sample tests and never contacts QA.
+Run `npx playwright install chromium` here once. `npm run check` checks types and formatting, and runs the tests. It uses sample tests and never contacts QA.
 
 ## Files
 
@@ -69,3 +63,6 @@ Update `../AutomatioFW/tutorialUI.md` in the same change. If a screen looks diff
 | `src/updater.ts`          | Updates the test scripts from Git or a zip                  |
 | `src/script-zip.ts`       | Checks and reads a zip of scripts                           |
 | `src/recover.ts`          | Repairs an update that was cut off                          |
+| `src/profiles.ts`         | Saves run profiles and reads pipeline results               |
+| `setup.mjs`               | Installs what is missing, then starts the app               |
+| `scripts/`                | Makes the zip for new PCs and the tutorial pictures         |
