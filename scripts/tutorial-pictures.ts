@@ -1,0 +1,78 @@
+// Takes the pictures for tutorialUI.md in the AutomatioFW folder. Run "npm run pictures".
+// Uses the real test names, but sample settings and results. It never contacts QA.
+import { chromium } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { listTests } from '../src/catalogue.ts';
+import { loadProject } from '../src/project.ts';
+import { ResultStore } from '../src/result-store.ts';
+import { summarise } from '../src/results.ts';
+import type { RunEvent } from '../src/reporter.ts';
+import { buildEnv } from '../src/settings.ts';
+import { SuiteStore } from '../src/suites.ts';
+import { copyProject, newFolder, openApp } from '../tests/helpers.ts';
+
+const root = path.resolve(import.meta.dirname, '..');
+const target = path.resolve(root, '../AutomatioFW/tutorialUI-pictures');
+const vpp = loadProject(path.join(root, 'projects/vpp.json'));
+const catalogue = await listTests(vpp, buildEnv(vpp, {}));
+const ids = catalogue.tests.map((test) => test.id);
+
+const dataFolder = newFolder();
+const project = copyProject();
+const suites = new SuiteStore(project, dataFolder);
+const daily = suites.add({ name: 'Daily launch check', ids, settings: { retries: 1 } });
+suites.add({ name: 'Quick check', ids: ids.slice(0, 2), settings: {} });
+
+const outcomes = { 1: 'unexpected', 7: 'flaky', 11: 'skipped' } as const;
+const events = ids.map((id, index): RunEvent => {
+  const outcome = outcomes[index as keyof typeof outcomes] ?? 'expected';
+  const error =
+    outcome === 'unexpected'
+      ? "Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('heading', { name: 'An Error has occurred' })\nTimeout: 30000ms"
+      : undefined;
+  return { type: 'test', id, outcome, interrupted: false, seconds: 20, error };
+});
+new ResultStore(dataFolder).save(
+  daily.id,
+  {
+    state: 'finished',
+    startedAt: '2026-12-29T09:00:00Z',
+    seconds: 260,
+    ...summarise(ids, events),
+  },
+  catalogue.tests,
+  daily.settings,
+  'qa',
+);
+
+const app = await openApp(async () => catalogue, project, dataFolder);
+const browser = await chromium.launch();
+try {
+  mkdirSync(target, { recursive: true });
+  const page = await browser.newPage({ viewport: { width: 1200, height: 760 } });
+  const open = async (name: string, heading: string) => {
+    await page.getByRole('link', { name, exact: true }).click();
+    await page.getByRole('heading', { name: heading }).waitFor();
+  };
+  const picture = (name: string) => page.screenshot({ path: path.join(target, `${name}.png`) });
+
+  await page.goto(app.address);
+  for (const id of ids.slice(0, 3)) {
+    await page.getByRole('checkbox', { name: new RegExp(id) }).check();
+  }
+  await picture('1-tests');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await picture('2-run');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await open('Settings', 'Settings');
+  await picture('3-settings');
+  await open('My suites', 'My suites');
+  await picture('4-my-suites');
+  await open('Results', 'Daily launch check results');
+  await page.locator('.big').waitFor();
+  await picture('5-results');
+} finally {
+  await browser.close();
+  await app.close();
+}

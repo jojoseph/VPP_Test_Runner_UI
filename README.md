@@ -2,7 +2,7 @@
 
 A separate app that lists, selects and runs the Playwright tests in `VPP_PW_Automation`. That project is not changed and works without this one.
 
-Status: stage 3. You can select, save and run tests, change settings, and see and download results. Script updates, an installer and CI/CD are not built yet. The plan is in `../AutomatioFW/UI_PLAN.md`.
+Status: stage 3. You can select, save and run tests, change settings, and see and download results. Script updates, an installer and CI/CD are not built yet. How to use the app is in `../AutomatioFW/tutorialUI.md`. The plan is in `../AutomatioFW/UI_PLAN.md`.
 
 ## Set up
 
@@ -35,6 +35,10 @@ Every other option is optional: `--environment --url --player --currency --juris
 - The latest result is saved in `data/results/none.json`, and shown on the Results screen, without launch links or tokens.
 - Press Ctrl+C to stop a run.
 - Each run replaces the reports in `VPP_PW_Automation`, as a normal run does.
+
+## Change the app
+
+Update `../AutomatioFW/tutorialUI.md` in the same change. If a screen looks different, run `npm run pictures` to replace its pictures. This does not contact QA.
 
 ## Check changes
 
