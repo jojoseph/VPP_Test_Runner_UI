@@ -7,5 +7,6 @@
   "maxBrowsers": 2,
   "watch": ["tests"],
   "environments": ["qa"],
-  "valuesScript": "vpp-values.mjs"
+  "valuesScript": "vpp-values.mjs",
+  "pipelineUrl": "https://github.com/jojoseph/VPP_PW_Automation/actions/workflows/tests.yml"
 }

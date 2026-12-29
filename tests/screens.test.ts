@@ -484,3 +484,58 @@ test('UI-AC-20: scripts are updated from Git and from a zip on the Settings scre
     colleague,
   );
 });
+
+test('UI-AC-12: a suite is prepared for GitHub Actions, and its results come back', async () => {
+  const { project } = sharedProject();
+  const catalogue = sampleCatalogue(5);
+  const outcome = ['expected', 'unexpected', 'flaky'];
+  const summary = {
+    type: 'test-runner-results',
+    version: 1,
+    profile: 'team-check',
+    environment: 'qa',
+    startedAt: '2026-12-29T10:00:00.000Z',
+    seconds: 60,
+    tests: catalogue.tests.slice(0, 3).map(({ id, title, file }, index) => {
+      const error = index === 1 ? 'Error: http://a.b/?launchToken=secret-value' : undefined;
+      return { id, title, file, outcome: outcome[index], seconds: 20, error };
+    }),
+  };
+  const file = path.join(newFolder(), 'test-summary.json');
+  writeFileSync(file, JSON.stringify(summary));
+  await withApp(
+    async () => catalogue,
+    async (page) => {
+      for (const id of ['CASE_001', 'CASE_002', 'CASE_003']) await pick(page, id).check();
+      await save(page, 'Team check!');
+      await open(page, 'CI/CD');
+      await button(page, 'Save profile').click();
+      await expect(page.locator('pre')).toContainText('git add run-profiles/team-check.json');
+      const saved = path.join(project.folder, 'run-profiles/team-check.json');
+      assert.deepEqual(JSON.parse(readFileSync(saved, 'utf8')), {
+        version: 1,
+        name: 'Team check!',
+        tests: { ids: ['CASE_001', 'CASE_002', 'CASE_003'] },
+        settings: { browsers: 1, retries: 0 },
+      });
+      writeFileSync(saved, '{}');
+      await button(page, 'Save profile').click();
+      await page.getByRole('button', { name: 'Replace' }).click();
+      await expect.poll(() => readFileSync(saved, 'utf8').length).toBeGreaterThan(10);
+
+      await page.locator('input[type=file]').setInputFiles(file);
+      await expect(page.getByText('3 tests, 1 min, GitHub Actions')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Team check! results' })).toBeVisible();
+      await expect(page.locator('.big')).toHaveText('66.7%');
+      await page.locator('td summary').click();
+      assert.doesNotMatch(await page.content(), /secret-value/);
+
+      writeFileSync(file, '{"type":"other"}');
+      await open(page, 'CI/CD');
+      await page.locator('input[type=file]').setInputFiles(file);
+      await expect(page.getByText('not a test-summary file')).toBeVisible();
+      rmSync(path.join(project.folder, 'node_modules'), { force: true });
+    },
+    project,
+  );
+});

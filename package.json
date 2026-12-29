@@ -11,6 +11,7 @@
     "start": "node src/main.ts --open",
     "build": "vite build web --outDir ../dist --emptyOutDir",
     "runner": "node src/cli.ts",
+    "package": "node scripts/make-package.ts",
     "pictures": "node scripts/tutorial-pictures.ts",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",

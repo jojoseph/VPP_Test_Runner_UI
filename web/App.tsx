@@ -8,6 +8,7 @@ import { duration, estimate } from '../src/summary.ts';
 import { downloadPdf, loadState, post, put } from './api.ts';
 import { Dialog, type Question } from './Dialog.tsx';
 import { ScriptsPanel } from './ScriptsPanel.tsx';
+import { PipelinePage } from './PipelinePage.tsx';
 import { ResultsPage } from './ResultsPage.tsx';
 import { sameIds, sameSettings, type Filter } from './selection.ts';
 import { savedFor, SettingsPage } from './SettingsPage.tsx';
@@ -314,7 +315,7 @@ export function App() {
     }
   }
 
-  const pages = ['tests', 'suites', 'settings', 'results'];
+  const pages = ['tests', 'suites', 'settings', 'pipeline', 'results'];
   const now = pages.includes(page.slice(1)) ? page.slice(1) : 'tests';
   // Shows the run in progress first, then the latest result, unless the user chose another.
   const slotExists = slot === noSuite || state?.suites.some((item) => item.id === slot);
@@ -328,6 +329,7 @@ export function App() {
             ['tests', 'Tests'],
             ['suites', 'My suites'],
             ['settings', 'Settings'],
+            ['pipeline', 'CI/CD'],
             ['results', 'Results'],
           ].map(([id, name]) => (
             <a key={id} href={`#${id}`} aria-current={now === id ? 'page' : undefined}>
@@ -361,6 +363,17 @@ export function App() {
               reload={load}
             />
           </SettingsPage>
+        ) : now === 'pipeline' ? (
+          <PipelinePage
+            state={state}
+            ask={setQuestion}
+            tell={(message) => setToast({ message })}
+            onImported={async (imported) => {
+              await load();
+              setSlot(imported);
+              location.hash = 'results';
+            }}
+          />
         ) : now === 'results' ? (
           <ResultsPage
             state={state}

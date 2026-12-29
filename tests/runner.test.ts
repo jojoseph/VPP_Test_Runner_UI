@@ -17,6 +17,7 @@ const project: Project = {
   valuesScript: '',
   approvedOrigins: [],
   maxBrowsers: 2,
+  pipelineUrl: '',
   watch: ['specs'],
 };
 const newFolder = () => mkdtempSync(path.join(tmpdir(), 'runner-'));

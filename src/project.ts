@@ -17,6 +17,8 @@ export interface Project {
   /** Scheme, host and port of every address that tests may use. */
   approvedOrigins: string[];
   maxBrowsers: number;
+  /** Page on GitHub where the pipeline is started. */
+  pipelineUrl: string;
   /** Folders to watch for new tests, inside the automation project. */
   watch: string[];
 }

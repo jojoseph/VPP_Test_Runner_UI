@@ -20,11 +20,11 @@ export interface ScriptZip {
 
 const maxFiles = 10_000;
 const maxBytes = 200 * 1024 * 1024;
-const damaged = () => new UserError('This zip is damaged, or is not a zip of test scripts.');
+const damaged = () => new UserError('This zip is damaged, or is not the right zip.');
 
 /** Reads and checks the whole zip in memory. Nothing is written. */
 export async function readScriptZip(content: Buffer, projectName: string): Promise<ScriptZip> {
-  const files = await readFiles(content);
+  const files = await readZipFiles(content);
   const json = (name: string) => {
     try {
       return JSON.parse(files.get(name)!.toString('utf8'));
@@ -43,7 +43,7 @@ export async function readScriptZip(content: Buffer, projectName: string): Promi
   return { version: { id: version.id, date: version.date }, files };
 }
 
-async function readFiles(content: Buffer): Promise<Map<string, Buffer>> {
+export async function readZipFiles(content: Buffer): Promise<Map<string, Buffer>> {
   const files = new Map<string, Buffer>();
   const seen = new Set<string>();
   let bytes = 0;

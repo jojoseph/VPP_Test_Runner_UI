@@ -6,6 +6,8 @@ import type { Settings } from './settings-rules.ts';
 
 export interface SavedResult extends RunResult {
   environment: string;
+  /** Where the tests ran, if it was not this PC. */
+  source?: 'GitHub Actions';
   settings: Settings;
   /** Title and area are kept, because the scripts may change after the run. */
   tests: (TestResult & { title: string; area: string })[];
@@ -46,6 +48,8 @@ export class ResultStore {
     const timings: Record<string, number> = {};
     for (const { slot } of this.list().reverse()) {
       for (const test of this.results.get(slot)!.tests) {
+        // The pipeline machine is not as fast or slow as this PC.
+        if (this.results.get(slot)!.source) continue;
         if (test.status !== 'not run' && test.status !== 'skipped') timings[test.id] = test.seconds;
       }
     }
@@ -60,7 +64,7 @@ export class ResultStore {
     environment: string,
   ): void {
     const cases = new Map(tests.map((test) => [test.id, test]));
-    const saved: SavedResult = {
+    this.put(slot, {
       ...result,
       environment,
       settings,
@@ -68,7 +72,10 @@ export class ResultStore {
         const { title, area } = cases.get(test.id)!;
         return { ...test, title, area };
       }),
-    };
+    });
+  }
+
+  put(slot: string, saved: SavedResult): void {
     const file = path.join(this.folder, `${slot}.json`);
     writeFileSync(`${file}.new`, JSON.stringify(saved, null, 2));
     renameSync(`${file}.new`, file);

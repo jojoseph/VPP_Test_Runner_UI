@@ -23,6 +23,7 @@ export function copyProject(): Project {
     valuesScript: '',
     approvedOrigins: ['http://qa.example'],
     maxBrowsers: 2,
+    pipelineUrl: 'https://github.example/actions',
     watch: ['specs'],
   };
 }

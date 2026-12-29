@@ -19,6 +19,7 @@ function project(env = ''): Project {
     valuesScript: '',
     approvedOrigins: ['http://qa.example'],
     maxBrowsers: 2,
+    pipelineUrl: '',
     watch: [],
   };
 }

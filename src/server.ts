@@ -6,6 +6,7 @@ import type { BrowserType } from '@playwright/test';
 import type { Catalogue } from './catalogue.ts';
 import { LiveCatalogue } from './live-catalogue.ts';
 import { makePdf, summaryHtml, testCasesHtml } from './pdf.ts';
+import { readPipelineResult, saveProfile } from './profiles.ts';
 import type { Project } from './project.ts';
 import { ResultStore, type SavedResult } from './result-store.ts';
 import { noSuite } from './results.ts';
@@ -36,6 +37,13 @@ export interface AppState {
   timings: Record<string, number>;
   scripts: ScriptInfo;
   update: UpdateState;
+  pipelineUrl: string;
+}
+
+export interface SavedProfile {
+  name: string;
+  /** Nothing was saved, because another profile has this name. */
+  exists: boolean;
 }
 
 export interface ZipCheck {
@@ -149,6 +157,7 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
       timings: results.timings(),
       scripts: updater.info,
       update: updater.state,
+      pipelineUrl: project.pipelineUrl,
     };
   });
 
@@ -255,9 +264,24 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
   );
   const zipUpload = { bodyLimit: 50 * 1024 * 1024 };
   const readZip = (body: unknown) => {
-    if (!Buffer.isBuffer(body)) throw new UserError('Choose a zip file.');
+    if (!Buffer.isBuffer(body)) throw new UserError('Choose a file.');
     return body;
   };
+  type ProfileBody = { suiteId?: unknown; replace?: unknown };
+  app.post<{ Body: ProfileBody }>('/api/profiles', (request): SavedProfile => {
+    const { suiteId, replace } = request.body;
+    return saveProfile(project, suites.find(String(suiteId)), replace === true);
+  });
+  app.post('/api/results/import', { bodyLimit: 20 * 1024 * 1024 }, async (request) => {
+    const file = readZip(request.body);
+    const tests = live.current.tests;
+    const { suite, result } = await readPipelineResult(file, suites.all(), tests);
+    const slot = suite?.id ?? noSuite;
+    if (runs.progress?.slot === slot) throw new UserError('Wait for the test run to finish.');
+    results.put(slot, result);
+    announce();
+    return { slot };
+  });
   app.post('/api/scripts/get-latest', () => {
     requireNoRun();
     updater.updateFromGit();

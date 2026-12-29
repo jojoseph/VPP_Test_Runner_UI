@@ -589,6 +589,40 @@ td details {
 .part p + p {
   margin-top: 10px;
 }
+.steps {
+  max-width: 720px;
+}
+.steps h3 {
+  margin: 26px 0 6px;
+}
+.steps .row {
+  margin-top: 12px;
+}
+.steps select {
+  width: auto;
+}
+.steps pre {
+  background: var(--soft);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.steps a.button,
+.steps > button {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 12px;
+}
+a.button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+a.button:hover {
+  border-color: var(--act);
+}
 @media (max-width: 800px) {
   section {
     padding: 18px 16px;

@@ -87,6 +87,7 @@ export function ResultsPage({ state, slot, setSlot, tell, onSelectFailed, onPdf 
             <p className="muted">
               {dateTime(result.startedAt)}, {result.environment.toUpperCase()},{' '}
               {plural(result.tests.length)}, {duration(result.seconds)}
+              {result.source && `, ${result.source}`}
             </p>
           )}
         </div>
