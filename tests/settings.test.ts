@@ -17,6 +17,7 @@ function project(env = ''): Project {
     defaultEnvironment: 'qa',
     approvedOrigins: ['http://qa.example'],
     maxBrowsers: 2,
+    watch: [],
   };
 }
 

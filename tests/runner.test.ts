@@ -15,6 +15,7 @@ const project: Project = {
   defaultEnvironment: 'qa',
   approvedOrigins: [],
   maxBrowsers: 2,
+  watch: ['specs'],
 };
 const newFolder = () => mkdtempSync(path.join(tmpdir(), 'runner-'));
 let catalogue: Catalogue;

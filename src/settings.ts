@@ -31,6 +31,32 @@ export function checkUrl(value: string, approvedOrigins: string[]): void {
   }
 }
 
+/** Checks settings from a user or a file. Throws a message that can be shown to the user. */
+export function checkSettings(project: Project, value: unknown): asserts value is Settings {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('The settings are damaged.');
+  }
+  for (const [name, setting] of Object.entries(value)) {
+    if (setting === undefined) continue;
+    const isText = Object.hasOwn(variables, name);
+    const isNumber = name === 'browsers' || name === 'retries';
+    if (!isText && !isNumber) throw new Error(`The setting "${name}" is not known.`);
+    const valid = isText
+      ? typeof setting === 'string' && setting.length <= 500 && !/\p{Cc}/u.test(setting)
+      : typeof setting === 'number';
+    if (!valid) throw new Error(`The setting "${name}" has a value that cannot be used.`);
+  }
+  const settings = value as Settings;
+  if ((settings.currency || settings.jurisdiction) && !settings.playerId) {
+    throw new Error('Changing the currency or jurisdiction also needs a matching player ID.');
+  }
+  if (settings.currency && !settings.balanceSymbol) {
+    throw new Error('Changing the currency also needs a matching balance symbol.');
+  }
+  if (settings.launcherUrl) checkUrl(settings.launcherUrl, project.approvedOrigins);
+  runOptions(project, settings);
+}
+
 /**
  * Builds the environment variables that the scripts already read.
  * Order: the user's settings, the shell, the project's .env file, then the project's defaults.
@@ -40,12 +66,7 @@ export function buildEnv(
   settings: Settings,
   shell: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
-  if ((settings.currency || settings.jurisdiction) && !settings.playerId) {
-    throw new Error('Changing the currency or jurisdiction also needs a matching player ID.');
-  }
-  if (settings.currency && !settings.balanceSymbol) {
-    throw new Error('Changing the currency also needs a matching balance symbol.');
-  }
+  checkSettings(project, settings);
 
   const env = { ...shell };
   for (const [name, variable] of Object.entries(variables)) {

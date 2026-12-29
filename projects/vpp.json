@@ -4,5 +4,6 @@
   "exclude": ["framework/"],
   "defaultEnvironment": "qa",
   "approvedOrigins": ["http://vpp-coredev-qa2-behaviour-proxy.inseincvirtuals.com"],
-  "maxBrowsers": 2
+  "maxBrowsers": 2,
+  "watch": ["tests"]
 }
