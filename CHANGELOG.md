@@ -8,6 +8,7 @@
 - Stage 3: Run and Stop buttons with an expected time and live progress.
 - Stage 3: the Results screen, with charts, failed tests and the latest result of each suite.
 - Stage 3: PDFs of the test cases and the summary.
+- The tutorial pictures show the scripts' new 60-second wait.
 - `npm run pictures` makes the pictures for the tutorial.
 - Stage 2: the Tests screen, with search, filters and selection by heading, range or test. New tests appear while it is open.
 - Stage 2: the My suites screen, to save, open, change, rename, copy, delete, export and import suites.

@@ -29,7 +29,7 @@ const events = ids.map((id, index): RunEvent => {
   const outcome = outcomes[index as keyof typeof outcomes] ?? 'expected';
   const error =
     outcome === 'unexpected'
-      ? "Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('heading', { name: 'An Error has occurred' })\nTimeout: 30000ms"
+      ? "Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('heading', { name: 'An Error has occurred' })\nTimeout: 60000ms"
       : undefined;
   return { type: 'test', id, outcome, interrupted: false, seconds: 20, error };
 });
