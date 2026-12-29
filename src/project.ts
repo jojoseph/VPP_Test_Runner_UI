@@ -1,0 +1,34 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+
+export interface Project {
+  name: string;
+  /** Absolute path of the automation project. */
+  folder: string;
+  /** Test files that are not offered to users, by the start of their path. */
+  exclude: string[];
+  defaultEnvironment: string;
+  /** Scheme, host and port of every address that tests may use. */
+  approvedOrigins: string[];
+  maxBrowsers: number;
+}
+
+export function loadProject(file: string): Project {
+  const project = JSON.parse(readFileSync(file, 'utf8')) as Project;
+  const folder = path.resolve(path.dirname(file), project.folder);
+  if (!existsSync(path.join(folder, 'package.json'))) {
+    throw new Error(`The automation project was not found at ${folder}.`);
+  }
+  return { ...project, folder };
+}
+
+/** Uses the automation project's own Playwright, so the versions always match. */
+export function playwrightCli(project: Project): string {
+  const require = createRequire(path.join(project.folder, 'package.json'));
+  try {
+    return path.join(path.dirname(require.resolve('@playwright/test/package.json')), 'cli.js');
+  } catch {
+    throw new Error(`Playwright is not installed in ${project.folder}. Run "npm ci" there.`);
+  }
+}

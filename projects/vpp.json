@@ -1,0 +1,8 @@
+{
+  "name": "VPP",
+  "folder": "../../VPP_PW_Automation",
+  "exclude": ["framework/"],
+  "defaultEnvironment": "qa",
+  "approvedOrigins": ["http://vpp-coredev-qa2-behaviour-proxy.inseincvirtuals.com"],
+  "maxBrowsers": 2
+}
