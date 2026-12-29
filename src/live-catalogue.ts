@@ -54,6 +54,7 @@ export class LiveCatalogue {
   stop(): void {
     clearTimeout(this.timer);
     for (const watcher of this.watchers) watcher.close();
+    this.watchers = [];
   }
 
   /** Changes during a refresh cause one more refresh afterwards. */

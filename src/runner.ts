@@ -149,7 +149,7 @@ function stopTree(pid: number): void {
 }
 
 /** Allows one run at a time. A lock left by a closed app is replaced. */
-function lock(file: string): () => void {
+export function lock(file: string): () => void {
   if (existsSync(file) && !isRunning(Number(readFileSync(file, 'utf8')))) rmSync(file);
   try {
     writeFileSync(file, String(process.pid), { flag: 'wx' });

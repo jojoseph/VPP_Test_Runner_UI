@@ -2,7 +2,7 @@
 
 A separate app that lists, selects and runs the Playwright tests in `VPP_PW_Automation`. That project is not changed and works without this one.
 
-Status: stage 3. You can select, save and run tests, change settings, and see and download results. Script updates, an installer and CI/CD are not built yet. How to use the app is in `../AutomatioFW/tutorialUI.md`. The plan is in `../AutomatioFW/UI_PLAN.md`.
+Status: stage 4, without the installer. You can select, save and run tests, change settings, see and download results, and update the test scripts. The installer and CI/CD are not built yet. How to use the app is in `../AutomatioFW/tutorialUI.md`. The plan is in `../AutomatioFW/UI_PLAN.md`.
 
 ## Set up
 
@@ -66,3 +66,6 @@ Update `../AutomatioFW/tutorialUI.md` in the same change. If a screen looks diff
 | `src/pdf.ts`              | PDFs                                                        |
 | `src/settings-rules.ts`   | Rules for settings, used by the service and the screens     |
 | `projects/vpp-values.mjs` | Reads the values saved in the automation project            |
+| `src/updater.ts`          | Updates the test scripts from Git or a zip                  |
+| `src/script-zip.ts`       | Checks and reads a zip of scripts                           |
+| `src/recover.ts`          | Repairs an update that was cut off                          |

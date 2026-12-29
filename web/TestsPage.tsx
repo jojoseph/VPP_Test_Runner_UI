@@ -289,7 +289,7 @@ export function TestsPage(props: Props) {
           {suite ? 'Save changes' : 'Save as suite'}
         </button>
         <button className="main" disabled={!selected.size || props.running} onClick={props.onRun}>
-          {props.running ? 'Running…' : 'Run'}
+          {props.state.update.step ? 'Updating…' : props.running ? 'Running…' : 'Run'}
         </button>
       </div>
     </section>

@@ -4,6 +4,7 @@
 
 ### Added
 
+- Stage 4: the Settings screen updates the test scripts from Git or from a zip, and creates the zip. A new version is tested before it replaces the old one.
 - Stage 3: the Settings screen, where every field is optional and shows its saved value.
 - Stage 3: Run and Stop buttons with an expected time and live progress.
 - Stage 3: the Results screen, with charts, failed tests and the latest result of each suite.

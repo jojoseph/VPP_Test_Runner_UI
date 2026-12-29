@@ -17,6 +17,11 @@ import {
 export function projectBrowser(project: Project): BrowserType {
   // Follows the packages down to the browser library, without loading the test runner.
   let from = path.join(project.folder, 'package.json');
+  // An update may have replaced the library since it was last used.
+  const start = project.folder + path.sep;
+  const { cache } = createRequire(from);
+  for (const file of Object.keys(cache)) if (file.startsWith(start)) delete cache[file];
+
   for (const name of ['@playwright/test', 'playwright']) {
     from = createRequire(from).resolve(`${name}/package.json`);
   }

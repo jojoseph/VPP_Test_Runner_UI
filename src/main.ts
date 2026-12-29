@@ -28,9 +28,9 @@ try {
     dataFolder: path.join(root, 'data'),
     webFolder,
     port,
-    list: () => listTests(project, buildEnv(project, {})),
+    list: (target) => listTests(target, buildEnv(target, {})),
     readValues: () => readSavedValues(project),
-    browser: projectBrowser(project),
+    browser: () => projectBrowser(project),
   });
   // Closing the app or its window also stops a run and its browsers.
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {

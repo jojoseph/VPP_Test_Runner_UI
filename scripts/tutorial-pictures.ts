@@ -10,7 +10,7 @@ import { summarise } from '../src/results.ts';
 import type { RunEvent } from '../src/reporter.ts';
 import { buildEnv } from '../src/settings.ts';
 import { SuiteStore } from '../src/suites.ts';
-import { copyProject, newFolder, openApp } from '../tests/helpers.ts';
+import { copyProject, git, newFolder, openApp } from '../tests/helpers.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const target = path.resolve(root, '../AutomatioFW/tutorialUI-pictures');
@@ -20,6 +20,9 @@ const ids = catalogue.tests.map((test) => test.id);
 
 const dataFolder = newFolder();
 const project = copyProject();
+git(project.folder, 'init', '-q', '-b', 'main');
+git(project.folder, 'add', '.');
+git(project.folder, 'commit', '-qm', 'sample');
 const suites = new SuiteStore(project, dataFolder);
 const daily = suites.add({ name: 'Daily launch check', ids, settings: { retries: 1 } });
 suites.add({ name: 'Quick check', ids: ids.slice(0, 2), settings: {} });
@@ -67,6 +70,7 @@ try {
   await page.getByRole('button', { name: 'Cancel' }).click();
   await open('Settings', 'Settings');
   await picture('3-settings');
+  await page.locator('aside .part').screenshot({ path: path.join(target, '6-scripts.png') });
   await open('My suites', 'My suites');
   await picture('4-my-suites');
   await open('Results', 'Daily launch check results');

@@ -1,4 +1,5 @@
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { chromium } from '@playwright/test';
 import { tmpdir } from 'node:os';
@@ -42,9 +43,10 @@ export function sampleCatalogue(count: number): Catalogue {
 }
 
 export async function openApp(
-  list: () => Promise<Catalogue>,
+  list: (project: Project) => Promise<Catalogue>,
   project = copyProject(),
   dataFolder = newFolder(),
+  install?: (folder: string) => Promise<void>,
 ) {
   const app = await startServer({
     project,
@@ -61,7 +63,9 @@ export async function openApp(
       jurisdiction: 'GB',
       balanceSymbol: '£',
     }),
-    browser: chromium,
+    browser: () => chromium,
+    // Tests borrow this project's packages instead of downloading them.
+    install,
   });
   const address = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   const close = async () => {
@@ -77,4 +81,49 @@ export async function until(check: () => unknown, message: string): Promise<void
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error(`Waited too long: ${message}`);
+}
+
+export const git = (folder: string, ...args: string[]) =>
+  execFileSync(
+    'git',
+    [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      '-c',
+      'core.autocrlf=false',
+      ...args,
+    ],
+    { cwd: folder, stdio: ['ignore', 'pipe', 'ignore'] },
+  )
+    .toString()
+    .trim();
+
+/** Links this project's packages into another folder. */
+export function packagesInto(folder: string): void {
+  const packages = path.join(import.meta.dirname, '../node_modules');
+  symlinkSync(packages, path.join(folder, 'node_modules'), 'junction');
+}
+
+/** A shared repository, and a project on this PC that was cloned from it. */
+export function sharedProject(): { shared: string; project: Project } {
+  const { folder: shared, ...rest } = copyProject();
+  writeFileSync(path.join(shared, 'package-lock.json'), '{}');
+  writeFileSync(path.join(shared, '.gitignore'), 'node_modules\n.env\n');
+  git(shared, 'init', '-q', '-b', 'main');
+  git(shared, 'add', '.');
+  git(shared, 'commit', '-qm', 'first');
+  const folder = path.join(newFolder(), 'scripts');
+  git(shared, 'clone', '-q', shared, folder);
+  packagesInto(folder);
+  return { shared, project: { ...rest, folder } };
+}
+
+/** Adds one test to the shared repository. */
+export function newScript(shared: string, id: string): void {
+  const code = `import { test } from '@playwright/test';\ntest('${id}: added later', () => {});\n`;
+  writeFileSync(path.join(shared, `specs/${id}.spec.ts`), code);
+  git(shared, 'add', '.');
+  git(shared, 'commit', '-qm', id);
 }

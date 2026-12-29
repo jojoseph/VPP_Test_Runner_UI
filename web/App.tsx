@@ -7,6 +7,7 @@ import type { SavedSuite } from '../src/suites.ts';
 import { duration, estimate } from '../src/summary.ts';
 import { downloadPdf, loadState, post, put } from './api.ts';
 import { Dialog, type Question } from './Dialog.tsx';
+import { ScriptsPanel } from './ScriptsPanel.tsx';
 import { ResultsPage } from './ResultsPage.tsx';
 import { sameIds, sameSettings, type Filter } from './selection.ts';
 import { savedFor, SettingsPage } from './SettingsPage.tsx';
@@ -352,7 +353,14 @@ export function App() {
             suiteName={suite?.name}
             changed={settingsChanged}
             onSave={() => void saveChanges()}
-          />
+          >
+            <ScriptsPanel
+              state={state}
+              ask={setQuestion}
+              tell={(message) => setToast({ message })}
+              reload={load}
+            />
+          </SettingsPage>
         ) : now === 'results' ? (
           <ResultsPage
             state={state}
@@ -369,7 +377,7 @@ export function App() {
             loading={!known.size}
             ask={setQuestion}
             tell={(message) => setToast({ message })}
-            running={!!state.run}
+            running={!!state.run || !!state.update.step}
             onRun={(target) =>
               target.id === suite?.id
                 ? askToRun(testsChanged ? [...chosen] : target.ids, settings, target, changed)
@@ -389,7 +397,7 @@ export function App() {
             suite={suite}
             changed={changed}
             onSave={() => (suite ? void saveChanges() : saveAsNew())}
-            running={!!state.run}
+            running={!!state.run || !!state.update.step}
             onRun={() => askToRun([...chosen], settings, suite, changed)}
             onPdf={() =>
               void savePdf('tests/pdf', 'Test cases', {

@@ -12,6 +12,8 @@ import { noSuite } from './results.ts';
 import { RunManager, type RunProgress } from './run-manager.ts';
 import type { SavedValues } from './saved-values.ts';
 import type { SettingLimits } from './settings-rules.ts';
+import type { ScriptVersion } from './script-zip.ts';
+import { Updater, type ScriptInfo, type UpdateState } from './updater.ts';
 import { checkSuite, readSuiteFile, SuiteStore, UserError, type SavedSuite } from './suites.ts';
 
 /** Everything the screens show. */
@@ -32,6 +34,13 @@ export interface AppState {
   results: { slot: string; startedAt: string }[];
   /** Seconds that each test took on this PC. */
   timings: Record<string, number>;
+  scripts: ScriptInfo;
+  update: UpdateState;
+}
+
+export interface ZipCheck {
+  version: ScriptVersion;
+  older: boolean;
 }
 
 export interface ImportCheck {
@@ -46,10 +55,12 @@ export interface ServerOptions {
   dataFolder: string;
   webFolder: string;
   port: number;
-  list: () => Promise<Catalogue>;
+  list: (project: Project) => Promise<Catalogue>;
   readValues: () => Promise<SavedValues>;
   /** Makes the PDFs. */
-  browser: BrowserType;
+  browser: () => BrowserType;
+  /** Installs the packages of a new version. Tests replace it. */
+  install?: (folder: string) => Promise<void>;
 }
 
 export async function startServer(options: ServerOptions): Promise<FastifyInstance> {
@@ -64,7 +75,7 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
   const suites = new SuiteStore(project, options.dataFolder);
   let savedValues: SavedValues | undefined;
   const list = async () => {
-    const [catalogue, values] = await Promise.all([options.list(), options.readValues()]);
+    const [catalogue, values] = await Promise.all([options.list(project), options.readValues()]);
     savedValues = values;
     return catalogue;
   };
@@ -77,6 +88,15 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
     () => send({ run: runs.progress }),
     announce,
   );
+  const updater = new Updater({
+    project,
+    dataFolder: options.dataFolder,
+    list: options.list,
+    install: options.install,
+    onChange: announce,
+    pause: () => live.stop(),
+    resume: () => live.start(),
+  });
   runs.savedEnvironment = () => savedValues?.environment ?? project.defaultEnvironment;
 
   // Only this app's own page may use the service. The exact host blocks other sites
@@ -127,6 +147,8 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
       runError: runs.error,
       results: results.list(),
       timings: results.timings(),
+      scripts: updater.info,
+      update: updater.state,
     };
   });
 
@@ -184,6 +206,7 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
 
   type RunBody = { ids?: unknown; settings?: unknown; suiteId?: unknown };
   app.post<{ Body: RunBody }>('/api/runs', (request) => {
+    if (updater.state.step) throw new UserError('Wait until the scripts are updated.');
     const { suiteId } = request.body;
     const suite = suiteId ? suites.find(String(suiteId)) : undefined;
     const name = suite?.name ?? 'This run';
@@ -210,7 +233,7 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
   });
   app.post<{ Params: { slot: string } }>('/api/results/:slot/pdf', async (request, reply) => {
     const { name, result } = readResult(request.params.slot);
-    const pdf = await makePdf(options.browser, summaryHtml(project.name, name, result));
+    const pdf = await makePdf(options.browser(), summaryHtml(project.name, name, result));
     return reply.type('application/pdf').send(pdf);
   });
   app.post<{ Body: { ids?: unknown; name?: unknown } }>(
@@ -219,18 +242,50 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
       const { name, ids } = checkSuite(project, request.body);
       const wanted = new Set(ids);
       const tests = live.current.tests.filter((test) => wanted.has(test.id));
-      const pdf = await makePdf(options.browser, testCasesHtml(project.name, name, tests));
+      const pdf = await makePdf(options.browser(), testCasesHtml(project.name, name, tests));
       return reply.type('application/pdf').send(pdf);
     },
   );
+
+  const requireNoRun = () => {
+    if (runs.progress) throw new UserError('Wait for the test run to finish, or stop it.');
+  };
+  app.addContentTypeParser('application/zip', { parseAs: 'buffer' }, (_request, body, done) =>
+    done(null, body),
+  );
+  const zipUpload = { bodyLimit: 50 * 1024 * 1024 };
+  const readZip = (body: unknown) => {
+    if (!Buffer.isBuffer(body)) throw new UserError('Choose a zip file.');
+    return body;
+  };
+  app.post('/api/scripts/get-latest', () => {
+    requireNoRun();
+    updater.updateFromGit();
+    return {};
+  });
+  app.post('/api/scripts/create-zip', async (_request, reply) => {
+    const { name, content } = await updater.createZip();
+    return reply.type('application/zip').header('X-File-Name', name).send(content);
+  });
+  app.post('/api/scripts/check-zip', zipUpload, (request): Promise<ZipCheck> =>
+    updater.checkZip(readZip(request.body)),
+  );
+  app.post('/api/scripts/install-zip', zipUpload, async (request) => {
+    requireNoRun();
+    await updater.updateFromZip(readZip(request.body));
+    return {};
+  });
 
   await app.register(fastifyStatic, { root: options.webFolder });
   app.addHook('onClose', async () => {
     live.stop();
     await runs.close();
+    await updater.close();
+    live.stop();
     for (const listener of listeners) listener.end();
   });
 
+  await updater.readInfo();
   await app.listen({ host: '127.0.0.1', port: options.port });
   // The page opens at once and fills in when the first list is ready.
   live.start().catch((error: Error) => {

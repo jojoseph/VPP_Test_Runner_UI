@@ -36,9 +36,11 @@ interface Props {
   suiteName?: string;
   changed: boolean;
   onSave: () => void;
+  children: ReactNode;
 }
 
-export function SettingsPage({ state, settings, setSettings, suiteName, changed, onSave }: Props) {
+export function SettingsPage(props: Props) {
+  const { state, settings, setSettings, suiteName, changed, onSave, children } = props;
   const saved = savedFor(state, settings);
   const problem = findProblem(state.limits, settings);
 
@@ -153,6 +155,7 @@ export function SettingsPage({ state, settings, setSettings, suiteName, changed,
               );
             })}
           </dl>
+          {children}
         </aside>
       </div>
     </section>

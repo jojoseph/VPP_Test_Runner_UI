@@ -5,11 +5,13 @@ let token = '';
 
 async function request(method: string, path: string, body?: unknown): Promise<Response> {
   let response: Response;
+  const isFile = body instanceof Blob;
+  const type = isFile ? 'application/zip' : 'application/json';
   try {
     response = await fetch(`/api/${path}`, {
       method,
-      headers: method === 'GET' ? {} : { 'Content-Type': 'application/json', 'X-Token': token },
-      body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
+      headers: method === 'GET' ? {} : { 'Content-Type': type, 'X-Token': token },
+      body: method === 'GET' ? undefined : isFile ? body : JSON.stringify(body ?? {}),
     });
   } catch {
     throw new Error('The app is not running. Start it again, then retry.');
@@ -35,6 +37,14 @@ export function saveFile(content: Blob, name: string, extension: string): void {
 export async function downloadPdf(path: string, name: string, body?: object): Promise<void> {
   const response = await request('POST', path, body);
   saveFile(await response.blob(), name, 'pdf');
+}
+
+/** Returns the name of the saved file. */
+export async function downloadScripts(): Promise<string> {
+  const response = await request('POST', 'scripts/create-zip');
+  const name = response.headers.get('X-File-Name') ?? 'scripts';
+  saveFile(await response.blob(), name, 'zip');
+  return `${name}.zip`;
 }
 
 export const getResult = (slot: string) => send<SavedResult>('GET', `results/${slot}`);

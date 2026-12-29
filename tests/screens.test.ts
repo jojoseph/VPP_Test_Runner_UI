@@ -5,7 +5,16 @@ import { existsSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSy
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { listTests, type Catalogue } from '../src/catalogue.ts';
-import { copyProject, newFolder, openApp, sampleCatalogue } from './helpers.ts';
+import {
+  copyProject,
+  newFolder,
+  newScript,
+  openApp,
+  packagesInto,
+  sampleCatalogue,
+  sharedProject,
+} from './helpers.ts';
+import type { Project } from '../src/project.ts';
 
 let browser: Browser;
 before(async () => (browser = await chromium.launch()));
@@ -13,7 +22,7 @@ after(() => browser.close());
 
 /** Opens the app with its own data, and fails on any error in the page. */
 async function withApp(
-  list: () => Promise<Catalogue>,
+  list: (project: Project) => Promise<Catalogue>,
   run: (page: Page, app: Awaited<ReturnType<typeof openApp>>) => Promise<void>,
   project = copyProject(),
   dataFolder = newFolder(),
@@ -424,4 +433,54 @@ test('closing the app during a run ends the programs of that run', async () => {
     project,
   );
   assert.throws(() => process.kill(Number(readFileSync(pidFile, 'utf8')), 0));
+});
+
+test('UI-AC-20: scripts are updated from Git and from a zip on the Settings screen', async () => {
+  const { shared, project } = sharedProject();
+  const list = (target: Project) => listTests(target, { ...process.env, TEST_ENV: 'qa' });
+  const unlink = (folder: string) => rmSync(path.join(folder, 'node_modules'), { force: true });
+  const file = path.join(newFolder(), 'scripts.zip');
+  newScript(shared, 'NEW_001');
+  await withApp(
+    list,
+    async (page) => {
+      await open(page, 'Settings');
+      await button(page, 'Get latest scripts').click();
+      await page.locator('dialog .main').click();
+      await expect(page.getByText('1 new and 0 removed tests')).toBeVisible({ timeout: 15_000 });
+      const download = page.waitForEvent('download');
+      await button(page, 'Create zip to share').click();
+      assert.match((await download).suggestedFilename(), /^Sample-scripts-[0-9a-f]+\.zip$/);
+      await (await download).saveAs(file);
+      await open(page, 'Tests');
+      await expect(page.getByLabel('Select all 8 shown')).toBeVisible();
+      unlink(project.folder);
+    },
+    project,
+  );
+
+  const colleague = copyProject();
+  packagesInto(colleague.folder);
+  writeFileSync(path.join(colleague.folder, 'package-lock.json'), '{}');
+  await withApp(
+    list,
+    async (page) => {
+      await open(page, 'Settings');
+      await expect(page.getByText('Version not known')).toBeVisible();
+      await page.locator('input[type=file]').setInputFiles(file);
+      await expect(page.getByText('a colleague you know')).toBeVisible();
+      await page.locator('dialog .main').click();
+      await expect(page.getByText('1 new and 0 removed tests')).toBeVisible({ timeout: 15_000 });
+      // The app still notices new files after the folder was replaced.
+      await open(page, 'Tests');
+      await expect(page.getByLabel('Select all 8 shown')).toBeVisible();
+      writeFileSync(
+        path.join(colleague.folder, 'specs/more.spec.ts'),
+        "import { test } from '@playwright/test';\ntest('MORE_001: added', () => {});\n",
+      );
+      await expect(page.getByLabel('Select all 9 shown')).toBeVisible();
+      unlink(colleague.folder);
+    },
+    colleague,
+  );
 });

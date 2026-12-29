@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { recoverScripts } from './recover.ts';
 
 export interface Project {
   name: string;
@@ -23,6 +24,7 @@ export interface Project {
 export function loadProject(file: string): Project {
   const project = JSON.parse(readFileSync(file, 'utf8')) as Project;
   const folder = path.resolve(path.dirname(file), project.folder);
+  recoverScripts(folder);
   if (!existsSync(path.join(folder, 'package.json'))) {
     throw new Error(`The automation project was not found at ${folder}.`);
   }
