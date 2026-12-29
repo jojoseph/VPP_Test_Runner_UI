@@ -8,6 +8,7 @@ import { LiveCatalogue } from './live-catalogue.ts';
 import { makePdf, summaryHtml, testCasesHtml } from './pdf.ts';
 import { readPipelineResult, saveProfile } from './profiles.ts';
 import type { Project } from './project.ts';
+import { Reports } from './reports.ts';
 import { ResultStore, type SavedResult } from './result-store.ts';
 import { noSuite } from './results.ts';
 import { RunManager, type RunProgress } from './run-manager.ts';
@@ -240,6 +241,16 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
     reply.header('Cache-Control', 'no-store');
     return readResult(request.params.slot).result;
   });
+  app.get<{ Params: { slot: string; id: string } }>(
+    '/api/results/:slot/tests/:id',
+    (request, reply) => {
+      const { slot, id } = request.params;
+      const known = readResult(slot).result.tests.some((test) => test.id === id);
+      const details = known && results.details(slot, id);
+      if (!details) throw new UserError('This test has no saved details. Run it again.');
+      return reply.header('Cache-Control', 'no-store').send(details);
+    },
+  );
   app.post<{ Params: { slot: string } }>('/api/results/:slot/pdf', async (request, reply) => {
     const { name, result } = readResult(request.params.slot);
     const pdf = await makePdf(options.browser(), summaryHtml(project.name, name, result));
@@ -259,6 +270,12 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
   const requireNoRun = () => {
     if (runs.progress) throw new UserError('Wait for the test run to finish, or stop it.');
   };
+  const reports = new Reports(project.folder);
+  app.addHook('onClose', () => reports.close());
+  app.post<{ Params: { name: string } }>('/api/reports/:name', async (request) => {
+    requireNoRun();
+    return { url: await reports.open(request.params.name) };
+  });
   app.addContentTypeParser('application/zip', { parseAs: 'buffer' }, (_request, body, done) =>
     done(null, body),
   );

@@ -2,11 +2,9 @@
   "name": "VPP",
   "folder": "../../VPP_PW_Automation",
   "exclude": ["framework/"],
-  "defaultEnvironment": "qa",
-  "approvedOrigins": ["http://vpp-coredev-qa2-behaviour-proxy.inseincvirtuals.com"],
+  "defaultEnvironment": "qa2",
   "maxBrowsers": 2,
-  "watch": ["tests"],
-  "environments": ["qa"],
+  "watch": ["tests", "environments"],
   "valuesScript": "vpp-values.mjs",
   "pipelineUrl": "https://github.com/jojoseph/VPP_PW_Automation/actions/workflows/tests.yml"
 }

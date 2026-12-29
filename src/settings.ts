@@ -32,7 +32,10 @@ export function buildEnv(
 
   const file = path.join(project.folder, '.env');
   const saved = existsSync(file) ? parseEnv(readFileSync(file, 'utf8')) : {};
-  if (!(env.TEST_ENV ?? saved.TEST_ENV)) env.TEST_ENV = project.defaultEnvironment;
+  // A saved environment may have been renamed or removed in the scripts since.
+  if (!project.environments.includes(env.TEST_ENV ?? saved.TEST_ENV ?? '')) {
+    env.TEST_ENV = project.defaultEnvironment;
+  }
   const url = env.LAUNCHER_URL ?? saved.LAUNCHER_URL;
   if (url && !isApproved(url, project.approvedOrigins)) {
     throw new Error('The saved launcher URL is not on an approved address.');
@@ -42,5 +45,6 @@ export function buildEnv(
 
 export function runOptions(project: Project, settings: Settings): string[] {
   checkSettings(project, settings);
-  return [`--workers=${settings.browsers ?? 1}`, `--retries=${settings.retries ?? 0}`];
+  const options = [`--workers=${settings.browsers ?? 1}`, `--retries=${settings.retries ?? 0}`];
+  return settings.headed ? [...options, '--headed'] : options;
 }

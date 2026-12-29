@@ -28,7 +28,10 @@ try {
     dataFolder: path.join(root, 'data'),
     webFolder,
     port,
-    list: (target) => listTests(target, buildEnv(target, {})),
+    list: async (target) => {
+      await readSavedValues(target);
+      return listTests(target, buildEnv(target, {}));
+    },
     readValues: () => readSavedValues(project),
     browser: () => projectBrowser(project),
   });

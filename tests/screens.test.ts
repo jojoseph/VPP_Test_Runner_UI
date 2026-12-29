@@ -1,7 +1,15 @@
 // Uses the built screens in a real browser. Run "npm run build" first.
 import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { listTests, type Catalogue } from '../src/catalogue.ts';
@@ -329,6 +337,101 @@ test('UI-AC-01, UI-AC-02, UI-AC-03: settings are optional, checked and used', as
   );
 });
 
+test('UI-AC-23: the environment is chosen before a run, for that run only', async () => {
+  const { project, list, unlink } = runnableProject();
+  await withApp(
+    list,
+    async (page) => {
+      const environment = page.getByLabel('Environment for this run');
+      await open(page, 'Settings');
+      await page.getByLabel('Player ID').fill('42');
+      await page.getByLabel('Launcher URL').fill('http://qa.example/other');
+      await open(page, 'Tests');
+      await pick(page, 'DEMO_006').check();
+      await button(page, 'Run').click();
+      await expect(environment).toHaveValue('qa');
+      await expect(environment.locator('option')).toHaveText(['QA', 'DEV']);
+      await environment.selectOption('dev');
+      const sent = page.waitForRequest('**/api/runs');
+      await page.locator('dialog .main').click();
+      assert.deepEqual((await sent).postDataJSON().settings, {
+        playerId: '42',
+        environment: 'dev',
+      });
+      await expect(page.locator('#live')).toBeVisible();
+      await expect(page.locator('#live')).toBeHidden({ timeout: 20_000 });
+      // DEMO_006 passes only on QA, so this proves that the scripts received DEV.
+      await expect(key(page, 'failed')).toHaveText('1 failed');
+      await expect(page.locator('#results')).toContainText('DEV');
+
+      await open(page, 'Tests');
+      await button(page, 'Run').click();
+      await expect(environment).toHaveValue('qa');
+      await button(page, 'Cancel').click();
+
+      await open(page, 'Settings');
+      await expect(page.getByLabel('Launcher URL')).toHaveValue('http://qa.example/other');
+      await page.getByLabel('Environment').selectOption('dev');
+      await expect(page.getByLabel('Launcher URL')).toHaveValue('');
+      unlink();
+    },
+    project,
+  );
+});
+
+test('UI-AC-26: reports open in a new tab at their own address', async () => {
+  const project = copyProject();
+  mkdirSync(path.join(project.folder, 'reports/html'), { recursive: true });
+  await withApp(
+    async () => sampleCatalogue(1),
+    async (page, { address }) => {
+      await open(page, 'Results');
+      await button(page, 'Allure report').click();
+      await expect(page.locator('#toast')).toContainText('no report yet');
+      writeFileSync(path.join(project.folder, 'reports/html/index.html'), '<h1>Playwright</h1>');
+      const tab = page.waitForEvent('popup');
+      await button(page, 'Playwright report').click();
+      await expect((await tab).getByRole('heading')).toHaveText('Playwright');
+      assert.notEqual(new URL((await tab).url()).origin, address);
+    },
+    project,
+  );
+});
+
+test('UI-AC-24, UI-AC-25, UI-AC-27, UI-AC-28: results show the version, environment and games', async () => {
+  const { project, list, unlink } = runnableProject();
+  await withApp(
+    list,
+    async (page, { address }) => {
+      await open(page, 'Settings');
+      await page.getByLabel('Application version').fill('9.9');
+      await open(page, 'Tests');
+      await pick(page, 'DEMO_001').check();
+      await run(page);
+      const details = page.getByRole('region', { name: 'Environment and version' });
+      await expect(details).toContainText('product-1.2');
+      await expect(details).toContainText('Differs from 9.9, entered in Settings');
+      await expect(details).toContainText('http://game.example');
+      const games = page.getByRole('region', { name: 'Games and sub games' });
+      await expect(games.locator('li')).toHaveText([/Flats.*Running/, /Sprints.*Not needed.*Down/]);
+      await expect(page.getByRole('region', { name: 'Bets placed' })).toContainText('0.50');
+      const modules = page.getByRole('region', { name: 'Game tests' });
+      await expect(modules).toContainText('Checks the sample.');
+      await expect(modules).toContainText('The test passed.');
+      await modules.getByText('DEMO_001').click();
+      await modules.getByText('/config').click();
+      await expect(modules.locator('.call')).toContainText('The server answered 404');
+      await expect(modules.locator('.call')).toContainText('(empty)');
+      await expect(modules.locator('.call pre').last()).toHaveText('Not here');
+      await expect(page.getByRole('region', { name: 'Slowest tests' })).toContainText('DEMO_001');
+      const saved = await (await fetch(`${address}/api/results/none`)).json();
+      assert.deepEqual(saved.app, { version: 'product-1.2', server: 'http://game.example' });
+      unlink();
+    },
+    project,
+  );
+});
+
 test('UI-AC-10, UI-AC-11, UI-AC-14, UI-AC-19: results are kept for each suite', async () => {
   const { project, list, unlink } = runnableProject();
   await withApp(
@@ -365,7 +468,7 @@ test('UI-AC-10, UI-AC-11, UI-AC-14, UI-AC-19: results are kept for each suite', 
       await page.getByLabel('Results for').selectOption('Mixed');
 
       await page.locator('td summary').click();
-      await expect(page.getByText('link removed').first()).toBeVisible();
+      await expect(page.locator('.failures').getByText('link removed').first()).toBeVisible();
       assert.doesNotMatch(await page.content(), /secret-value/);
       const folder = path.join(app.dataFolder, 'results');
       assert.equal(readdirSync(folder).length, 2);

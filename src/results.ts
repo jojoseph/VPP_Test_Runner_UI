@@ -1,3 +1,4 @@
+import type { AppDetails, BetResult, CallCount, GameStatus } from './details.ts';
 import type { RunEvent } from './reporter.ts';
 
 /** The place for results of runs that do not belong to a saved suite. */
@@ -10,6 +11,7 @@ export interface TestResult {
   status: Status;
   seconds: number;
   error?: string;
+  calls?: CallCount;
 }
 
 export interface RunResult {
@@ -20,6 +22,10 @@ export interface RunResult {
   counts: Record<Status, number>;
   tests: TestResult[];
   errors: string[];
+  /** What was tested, if a test in the run reported it. */
+  app?: AppDetails;
+  games?: GameStatus[];
+  bets?: BetResult[];
 }
 
 const statuses = {
@@ -36,6 +42,9 @@ export function summarise(ids: string[], events: RunEvent[]) {
   );
   const errors: string[] = [];
   let browsers: number | undefined;
+  let app: AppDetails | undefined;
+  let games: GameStatus[] | undefined;
+  let bets: BetResult[] | undefined;
 
   for (const event of events) {
     if (event.type === 'begin') browsers = event.browsers;
@@ -46,6 +55,10 @@ export function summarise(ids: string[], events: RunEvent[]) {
       errors.push(`${event.id} ran but was not selected.`);
       continue;
     }
+    if (event.app) app = { ...app, ...event.app };
+    games = event.games ?? games;
+    bets = event.bets ?? bets;
+    test.calls = event.calls ?? test.calls;
     test.status = event.interrupted ? 'not run' : statuses[event.outcome];
     test.seconds += event.seconds;
     test.error = event.error ?? test.error;
@@ -59,5 +72,5 @@ export function summarise(ids: string[], events: RunEvent[]) {
     'not run': 0,
   };
   for (const test of tests.values()) counts[test.status]++;
-  return { browsers, counts, tests: [...tests.values()], errors };
+  return { browsers, app, games, bets, counts, tests: [...tests.values()], errors };
 }

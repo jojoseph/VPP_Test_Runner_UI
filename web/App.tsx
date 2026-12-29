@@ -254,13 +254,48 @@ export function App() {
     }
     const browsers = using.browsers ?? 1;
     const environment = using.environment ?? savedFor(state!, using).environment;
+    let runSettings = using;
+    /** For this run only. An entered URL belongs to the environment it was entered for. */
+    const chooseEnvironment = (name: string) => {
+      const { launcherUrl: _url, ...rest } = using;
+      const { headed } = runSettings;
+      runSettings = name === environment ? { ...using } : { ...rest, environment: name };
+      runSettings.headed = headed;
+    };
     setQuestion({
       title: `Run ${plural(present.length)}?`,
       body: (
         <>
+          <label>
+            Environment for this run
+            <select
+              defaultValue={environment}
+              onChange={(event) => chooseEnvironment(event.target.value)}
+            >
+              {limits.environments.map((name) => (
+                <option key={name} value={name}>
+                  {name.toUpperCase()}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              defaultChecked={!!using.headed}
+              onChange={(event) => {
+                runSettings = { ...runSettings, headed: event.target.checked || undefined };
+              }}
+            />{' '}
+            Show the browser while the tests run
+          </label>
+          {using.launcherUrl && (
+            <p>
+              Uses the launcher URL from the settings, unless you choose another environment here.
+            </p>
+          )}
           <p>
-            On {environment.toUpperCase()} with{' '}
-            {browsers === 1 ? '1 browser' : `${browsers} browsers`}. This takes about{' '}
+            With {browsers === 1 ? '1 browser' : `${browsers} browsers`}, this takes about{' '}
             {duration(estimate(present, timings, browsers))}.
           </p>
           <p>
@@ -278,7 +313,7 @@ export function App() {
       ),
       ok: 'Run',
       onOk: async () => {
-        await post('runs', { ids: present, settings: using, suiteId: target?.id });
+        await post('runs', { ids: present, settings: runSettings, suiteId: target?.id });
         await load();
         setSlot(target?.id ?? noSuite);
         location.hash = 'results';

@@ -4,10 +4,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { summaryHtml } from '../src/pdf.ts';
+import type { Project } from '../src/project.ts';
 import type { SavedResult } from '../src/result-store.ts';
 import type { Status } from '../src/results.ts';
+import { readSavedValues } from '../src/saved-values.ts';
 import { duration, estimate, failuresByArea, passRate, shortReason } from '../src/summary.ts';
-import { newFolder } from './helpers.ts';
+import { copyProject, newFolder } from './helpers.ts';
 
 const counts = (changes: Partial<Record<Status, number>>) => ({
   counts: { passed: 0, failed: 0, flaky: 0, skipped: 0, 'not run': 0, ...changes },
@@ -94,4 +96,34 @@ test('saved values come from the automation project, without the end of the URL'
   const values = JSON.parse(output.toString());
   assert.equal(values.playerId, '7');
   assert.equal(values.launcherUrl, 'http://a.b/c');
+});
+
+test('UI-AC-23: environments and approved addresses follow the scripts', async () => {
+  const folder = newFolder();
+  mkdirSync(path.join(folder, 'environments'));
+  mkdirSync(path.join(folder, 'test-data'));
+  writeFileSync(path.join(folder, 'package.json'), '{"type":"module"}');
+  writeFileSync(path.join(folder, '.env'), 'TEST_ENV=removed\n');
+  writeFileSync(path.join(folder, 'test-data/player.ts'), 'export const player = {};');
+  const write = (names: string[]) => {
+    const all = names.map((name) => [name, { launcherUrl: `http://${name}.example/start` }]);
+    const code = `export const environments = ${JSON.stringify(Object.fromEntries(all))};`;
+    writeFileSync(path.join(folder, 'environments/index.ts'), code);
+  };
+  const project: Project = {
+    ...copyProject(),
+    folder,
+    valuesScript: 'vpp-values.mjs',
+    environments: [],
+    approvedOrigins: [],
+  };
+  write(['qa', 'dev1']);
+  assert.equal((await readSavedValues(project)).environment, 'qa');
+  assert.deepEqual(project.environments, ['qa', 'dev1']);
+  write(['qa', 'dev1', 'dev2']);
+  await readSavedValues(project);
+  assert.deepEqual(project.environments, ['qa', 'dev1', 'dev2']);
+  assert.ok(project.approvedOrigins.includes('http://dev2.example'));
+  write(['dev1']);
+  await assert.rejects(readSavedValues(project), /"qa" is not in the scripts/);
 });

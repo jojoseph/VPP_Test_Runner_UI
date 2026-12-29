@@ -457,7 +457,7 @@ dd small {
   margin: 20px 0 34px;
 }
 .big {
-  font-size: 64px;
+  font-size: 32px;
   line-height: 1;
   font-weight: 600;
 }
@@ -480,10 +480,147 @@ dd small {
 .keys b {
   font-size: 18px;
 }
-.charts {
+.ring {
+  position: relative;
+  width: 160px;
+}
+.ring svg {
+  display: block;
+  transform: rotate(-90deg);
+}
+.ring circle {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 12;
+}
+.ring .big {
+  position: absolute;
+  inset: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 44px;
+  place-items: center;
+}
+.head .split {
+  margin-top: 10px;
+}
+.card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px;
+  width: 100%;
+  margin: 0 0 20px;
+}
+.pair .card {
+  height: calc(100% - 20px);
+}
+.card > h3 {
+  margin-bottom: 14px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 0 20px;
+}
+.lead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 56px;
+  margin-bottom: 18px;
+}
+.lead span,
+.lead strong,
+.lead small {
+  display: block;
+}
+.lead strong {
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.details dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px 24px;
+  margin: 0;
+  font-size: 14px;
+}
+.details dd {
+  text-align: left;
+}
+.games {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+.games > div {
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 14px;
+}
+.games h4 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.games ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.games li {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  font-size: 14px;
+}
+.games li i {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--c);
+  color: #fff;
+  font:
+    700 12px/1 'Segoe UI',
+    sans-serif;
+}
+.games em {
+  display: block;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted);
+}
+.running {
+  --c: var(--pass);
+}
+.down {
+  --c: var(--fail);
+}
+.blocked {
+  --c: #a86f00;
+}
+.missing {
+  --c: #6b7b7d;
+}
+.area {
+  display: grid;
+  grid-template-columns: 120px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 5px 0;
+  font-size: 14px;
+}
+.area .split {
+  height: 16px;
+  margin: 0;
+}
+.hb.time {
+  grid-template-columns: 100px 1fr 60px;
+}
+.hb.time i {
+  background: var(--act);
 }
 .hb {
   display: grid;
@@ -684,4 +821,88 @@ a.button:hover {
   .fields {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.modules > h3 {
+  font-size: 20px;
+  margin: 28px 0 14px;
+}
+.modules h4 {
+  margin: 14px 0 4px;
+  font-size: 16px;
+}
+.modules .card > h4 {
+  margin-top: 0;
+}
+.modules .split {
+  height: 14px;
+  margin: 12px 0 8px;
+}
+.modules h5 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+}
+.modules pre {
+  max-height: 320px;
+  overflow: auto;
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--soft);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.modules summary {
+  cursor: pointer;
+}
+.modules em {
+  font-style: normal;
+  color: var(--fail);
+}
+.test {
+  border-top: 1px solid var(--line);
+  padding: 9px 0;
+}
+.test > summary {
+  display: grid;
+  grid-template-columns: 110px 1fr auto;
+  gap: 12px;
+  align-items: baseline;
+}
+.test > summary small,
+.call summary small {
+  color: var(--muted);
+}
+.call {
+  margin: 6px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--pass);
+  border-radius: 6px;
+  font-size: 14px;
+}
+.call.wrong {
+  border-left-color: var(--fail);
+}
+.call summary {
+  overflow-wrap: anywhere;
+}
+.call summary small {
+  margin-left: 10px;
+}
+.call summary em {
+  display: block;
+}
+input[type='checkbox'] {
+  width: auto;
+  height: auto;
+}
+section.modules {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+.stakes {
+  white-space: nowrap;
 }

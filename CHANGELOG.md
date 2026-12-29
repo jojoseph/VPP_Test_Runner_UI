@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-30
+
+### Added
+
+- The Results screen describes and sums up each module. API tests have their own heading.
+- Each test shows its steps, console errors and API calls: address, parameters, request, response, time and possible problems. HTTP calls can be copied as cURL.
+- The **Bets placed** table shows the stakes and result for each sub game.
+- **Show the browser** (headed mode), in Settings and in the Run message.
+- The Results screen and summary PDF show the environment, application version, browser and game server, and which games and sub games are running, down, blocked or missing.
+- **Playwright report** and **Allure report** on the Results screen open the reports of the latest run on this PC in a new tab.
+- The Results screen has a pass-rate ring, results by area and the slowest tests.
+- **Application version** in Settings. The results also show the version that the application reported, and say when the two differ.
+- The Run message has an **Environment for this run** list, for selected tests and saved suites.
+
+### Changed
+
+- Results by area replaces the chart of failures by area on the Results screen. The PDF still has it.
+- The environments and approved addresses come from `environments/index.ts` in the automation project. A new environment appears while the app is open, and `projects/vpp.json` no longer lists them.
+- The default environment is `qa2`, which has the address that `qa` had. It is also used when a PC's `.env` names an environment that no longer exists.
+- Choosing another environment clears an entered launcher URL, because that URL belongs to the earlier one.
+
 ## 2026-12-29
 
 ### Added

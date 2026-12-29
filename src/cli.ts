@@ -15,7 +15,7 @@ const usage = `Usage:
   npm run runner -- run --ids GAME_001,GAME_002
   npm run runner -- run --suite smoke
 
-Optional: --environment --url --player --currency --jurisdiction --symbol --browsers --retries`;
+Optional: --environment --url --player --currency --jurisdiction --symbol --browsers --retries --headed`;
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
@@ -31,6 +31,7 @@ async function main(): Promise<void> {
       symbol: { type: 'string' },
       browsers: { type: 'string' },
       retries: { type: 'string' },
+      headed: { type: 'boolean' },
     },
   });
   const [command] = positionals;
@@ -45,9 +46,11 @@ async function main(): Promise<void> {
     balanceSymbol: values.symbol,
     browsers: values.browsers === undefined ? undefined : Number(values.browsers),
     retries: values.retries === undefined ? undefined : Number(values.retries),
+    headed: values.headed,
   };
   const root = fileURLToPath(new URL('..', import.meta.url));
   const project = loadProject(`${root}projects/vpp.json`);
+  const savedValues = await readSavedValues(project);
   const catalogue = await listTests(project, buildEnv(project, settings));
 
   if (command === 'list') {
@@ -84,7 +87,7 @@ async function main(): Promise<void> {
       }
     },
   });
-  const environment = settings.environment ?? (await readSavedValues(project)).environment;
+  const environment = settings.environment ?? savedValues.environment;
   new ResultStore(`${root}data`).save(noSuite, result, catalogue.tests, settings, environment);
   const counts = Object.entries(result.counts).map(([status, count]) => `${count} ${status}`);
   console.log(`Run ${result.state} in ${result.seconds.toFixed(0)}s: ${counts.join(', ')}`);

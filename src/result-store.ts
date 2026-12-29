@@ -1,6 +1,15 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import type { TestCase } from './catalogue.ts';
+import type { TestDetails } from './details.ts';
 import type { RunResult, TestResult } from './results.ts';
 import type { Settings } from './settings-rules.ts';
 
@@ -12,6 +21,9 @@ export interface SavedResult extends RunResult {
   /** Title and area are kept, because the scripts may change after the run. */
   tests: (TestResult & { title: string; area: string })[];
 }
+
+/** Folder where a run writes its details, until its result is saved. */
+export const newDetails = 'new-details';
 
 /** Keeps only the latest result of each suite. */
 export class ResultStore {
@@ -30,6 +42,16 @@ export class ResultStore {
         console.error(`The saved result ${file} is damaged and is not shown.`);
       }
     }
+  }
+
+  /** Steps and API calls of one test. */
+  details(slot: string, id: string): TestDetails | undefined {
+    const file = path.join(this.detailsFolder(slot), `${id}.json`);
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
+  }
+
+  private detailsFolder(slot: string): string {
+    return path.join(this.folder, '..', 'details', slot);
   }
 
   get(slot: string): SavedResult | undefined {
@@ -63,6 +85,7 @@ export class ResultStore {
     settings: Settings,
     environment: string,
   ): void {
+    const details = path.join(this.folder, '..', newDetails);
     const cases = new Map(tests.map((test) => [test.id, test]));
     this.put(slot, {
       ...result,
@@ -73,9 +96,15 @@ export class ResultStore {
         return { ...test, title, area };
       }),
     });
+    if (existsSync(details)) {
+      mkdirSync(path.dirname(this.detailsFolder(slot)), { recursive: true });
+      renameSync(details, this.detailsFolder(slot));
+    }
   }
 
   put(slot: string, saved: SavedResult): void {
+    // These belong to the earlier result.
+    rmSync(this.detailsFolder(slot), { recursive: true, force: true });
     const file = path.join(this.folder, `${slot}.json`);
     writeFileSync(`${file}.new`, JSON.stringify(saved, null, 2));
     renameSync(`${file}.new`, file);
@@ -85,5 +114,6 @@ export class ResultStore {
   remove(slot: string): void {
     this.results.delete(slot);
     rmSync(path.join(this.folder, `${slot}.json`), { force: true });
+    rmSync(this.detailsFolder(slot), { recursive: true, force: true });
   }
 }

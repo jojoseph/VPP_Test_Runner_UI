@@ -10,11 +10,11 @@ export interface Project {
   /** Test files that are not offered to users, by the start of their path. */
   exclude: string[];
   defaultEnvironment: string;
-  /** Environments that the user can choose. */
+  /** Environments that the user can choose. Read from the scripts by readSavedValues. */
   environments: string[];
   /** Script in the projects folder that prints the values saved in the automation project. */
   valuesScript: string;
-  /** Scheme, host and port of every address that tests may use. */
+  /** Scheme, host and port of every address that tests may use. Read together with them. */
   approvedOrigins: string[];
   maxBrowsers: number;
   /** Page on GitHub where the pipeline is started. */
@@ -30,7 +30,7 @@ export function loadProject(file: string): Project {
   if (!existsSync(path.join(folder, 'package.json'))) {
     throw new Error(`The automation project was not found at ${folder}.`);
   }
-  return { ...project, folder };
+  return { ...project, folder, environments: [], approvedOrigins: [] };
 }
 
 /** Uses the automation project's own Playwright, so the versions always match. */

@@ -15,7 +15,7 @@ function project(env = ''): Project {
     folder,
     exclude: [],
     defaultEnvironment: 'qa',
-    environments: ['qa'],
+    environments: ['qa', 'dev'],
     valuesScript: '',
     approvedOrigins: ['http://qa.example'],
     maxBrowsers: 2,
@@ -26,7 +26,8 @@ function project(env = ''): Project {
 
 test('UI-AC-01: with nothing entered, saved values and defaults are used', () => {
   assert.equal(buildEnv(project(), {}, {}).TEST_ENV, 'qa');
-  assert.equal(buildEnv(project('TEST_ENV=other'), {}, {}).TEST_ENV, undefined); // .env applies
+  assert.equal(buildEnv(project('TEST_ENV=dev'), {}, {}).TEST_ENV, undefined); // .env applies
+  assert.equal(buildEnv(project('TEST_ENV=removed'), {}, {}).TEST_ENV, 'qa');
 });
 
 test('UI-AC-02: entered values win, and an old URL does not beat a chosen environment', () => {
@@ -61,6 +62,7 @@ test('a new currency needs a matching player and symbol', () => {
 
 test('UI-AC-13: one browser by default and never more than the limit', () => {
   assert.deepEqual(runOptions(project(), {}), ['--workers=1', '--retries=0']);
+  assert.ok(runOptions(project(), { headed: true }).includes('--headed')); // UI-AC-29
   for (const browsers of [0, 3, 1.5, NaN]) {
     assert.throws(() => runOptions(project(), { browsers }), /Browsers/);
   }

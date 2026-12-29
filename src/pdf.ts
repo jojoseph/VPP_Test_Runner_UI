@@ -1,3 +1,4 @@
+import { versionOf } from './details.ts';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { BrowserType } from '@playwright/test';
@@ -71,6 +72,15 @@ export function summaryHtml(project: string, name: string, result: SavedResult):
   const css = (status: string) => status.replace(' ', '-');
   const areas = failuresByArea(result);
   const failed = tests.filter((test) => test.status === 'failed');
+  const version = versionOf(result.settings.appVersion, result.app?.version);
+  // The player is left out, because it is a setting that a client does not need.
+  const facts = [
+    ['Environment', result.environment.toUpperCase()],
+    ['Application version', version.note ? `${version.text} (${version.note})` : version.text],
+    ['Game server', result.app?.server],
+    ['Browser', result.app?.browser],
+    ['Window size', result.app?.screen],
+  ].flatMap(([name, value]) => (value ? [[name!, value]] : []));
   const notes = {
     finished: '',
     stopped: '<p class="note">This run was stopped before it finished.</p>',
@@ -88,6 +98,20 @@ export function summaryHtml(project: string, name: string, result: SavedResult):
     <p class="rate"><b>${passRate(result)}</b> passed, not counting skipped or not run</p>
     <div class="split">${shown.map((s) => `<i class="${css(s)}" style="flex:${counts[s]}"></i>`).join('')}</div>
     <p class="keys">${shown.map((s) => `<span class="${css(s)}"><b>${counts[s]}</b> ${s}</span>`).join('')}</p>
+    <h2>Environment and version</h2>${table(['Detail', 'Value'], facts)}
+    ${
+      result.games
+        ? `<h2>Games and sub games</h2>${table(
+            ['Game', 'Sub game', 'Needed', 'Status'],
+            result.games.map((item) => [
+              item.game,
+              item.subGame,
+              item.needed ? 'Yes' : 'No',
+              capital(item.state),
+            ]),
+          )}`
+        : ''
+    }
     ${
       failed.length
         ? `<h2>Failures by area</h2>${areas

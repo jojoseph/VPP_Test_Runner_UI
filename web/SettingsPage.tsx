@@ -9,12 +9,17 @@ export const settingNames: Record<SettingName, string> = {
   currency: 'Currency',
   jurisdiction: 'Jurisdiction',
   balanceSymbol: 'Balance symbol',
+  appVersion: 'Application version',
   browsers: 'Browsers at the same time',
   retries: 'Retries for a failed test',
+  headed: 'Show the browser',
 };
 
 /** The values that are used for empty fields. */
-export function savedFor(state: AppState, settings: Settings): Required<Settings> {
+export function savedFor(
+  state: AppState,
+  settings: Settings,
+): Required<Omit<Settings, 'headed'>> & { headed: string } {
   const saved = state.savedValues;
   return {
     environment: saved?.environment ?? '',
@@ -24,8 +29,10 @@ export function savedFor(state: AppState, settings: Settings): Required<Settings
     currency: saved?.currency ?? '',
     jurisdiction: saved?.jurisdiction ?? '',
     balanceSymbol: saved?.balanceSymbol ?? '',
+    appVersion: 'Found automatically',
     browsers: 1,
     retries: 0,
+    headed: 'No',
   };
 }
 
@@ -45,13 +52,20 @@ export function SettingsPage(props: Props) {
   const problem = findProblem(state.limits, settings);
 
   function change(name: SettingName, value: string) {
-    const { [name]: _old, ...rest } = settings;
+    const { [name]: _old, ...others } = settings;
+    const rest: Settings = others;
+    // An entered URL belongs to the environment that was chosen before.
+    if (name === 'environment') delete rest.launcherUrl;
     if (!value) return setSettings(rest);
     const isNumber = name === 'browsers' || name === 'retries';
     setSettings({ ...rest, [name]: isNumber ? Number(value) : value });
   }
 
-  function field(name: SettingName, options?: (string | number)[], help?: ReactNode) {
+  function field(
+    name: Exclude<SettingName, 'headed'>,
+    options?: (string | number)[],
+    help?: ReactNode,
+  ) {
     const error = problem?.field === name ? problem.message : '';
     const show = (value: string | number) =>
       name === 'environment' ? String(value).toUpperCase() : value;
@@ -125,6 +139,7 @@ export function SettingsPage(props: Props) {
             undefined,
             `Approved addresses: ${state.limits.approvedOrigins.join(', ')}`,
           )}
+          {field('appVersion', undefined, 'Shown in the results, with the version that was found')}
           <h3>Player</h3>
           {field('playerId')}
           {field('currency')}
@@ -137,13 +152,25 @@ export function SettingsPage(props: Props) {
             `QA supports ${state.limits.maxBrowsers} at most, across all PCs`,
           )}
           {field('retries', upTo(0, maxRetries))}
+          <label className="check w">
+            <input
+              type="checkbox"
+              checked={!!settings.headed}
+              onChange={(event) => {
+                const { headed: _old, ...rest } = settings;
+                setSettings(event.target.checked ? { ...rest, headed: true } : rest);
+              }}
+            />{' '}
+            Show the browser while the tests run (headed mode)
+          </label>
         </form>
         <aside>
           <h3>The next run will use</h3>
           <dl>
             {(Object.keys(settingNames) as SettingName[]).map((name) => {
               const entered = settings[name] !== undefined;
-              const value = settings[name] ?? saved[name];
+              const value =
+                name === 'headed' && settings.headed ? 'Yes' : (settings[name] ?? saved[name]);
               return (
                 <div key={name}>
                   <dt>{settingNames[name]}</dt>

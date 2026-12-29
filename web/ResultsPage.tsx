@@ -2,15 +2,10 @@ import { useEffect, useState } from 'react';
 import type { SavedResult } from '../src/result-store.ts';
 import type { AppState } from '../src/server.ts';
 import { noSuite, type Status } from '../src/results.ts';
-import {
-  dateTime,
-  duration,
-  failuresByArea,
-  passRate,
-  shortReason,
-  statusOrder,
-} from '../src/summary.ts';
+import { dateTime, duration, shortReason, statusOrder } from '../src/summary.ts';
 import { getResult, post } from './api.ts';
+import { Bets, Modules } from './Modules.tsx';
+import { Details, Games, Ring, Slowest } from './ResultDetails.tsx';
 import { capital, plural } from './text.ts';
 
 const css = (status: Status) => status.replace(' ', '-');
@@ -71,11 +66,23 @@ export function ResultsPage({ state, slot, setSlot, tell, onSelectFailed, onPdf 
     // "tell" is new on every draw and must not cause another request.
   }, [key]);
 
+  async function openReport(name: 'html' | 'allure') {
+    // Opened at once, because browsers block tabs that open after a wait.
+    const tab = window.open('', '_blank');
+    try {
+      const { url } = await post<{ url: string }>(`reports/${name}`);
+      if (tab) tab.location.href = url;
+      else tell('Allow pop-ups for this page, then try again.');
+    } catch (error) {
+      tab?.close();
+      tell((error as Error).message);
+    }
+  }
+
   const nameOf = (id: string) =>
     state.suites.find((suite) => suite.id === id)?.name ?? 'Runs without a suite';
   const slots = new Set([...state.results.map((item) => item.slot), slot]);
   const live = run?.slot === slot ? run : undefined;
-  const areas = result ? failuresByArea(result) : [];
   const failed = result?.tests.filter((test) => test.status === 'failed') ?? [];
 
   return (
@@ -106,6 +113,16 @@ export function ResultsPage({ state, slot, setSlot, tell, onSelectFailed, onPdf 
         <button disabled={!failed.length || !!live} onClick={() => onSelectFailed(result!)}>
           Select failed tests
         </button>
+        {(['html', 'allure'] as const).map((name) => (
+          <button
+            key={name}
+            disabled={!!run}
+            title="The latest run on this PC, in a new tab"
+            onClick={() => void openReport(name)}
+          >
+            {name === 'html' ? 'Playwright report' : 'Allure report'}
+          </button>
+        ))}
         <button
           className="main"
           disabled={!result || !!live || making}
@@ -162,26 +179,19 @@ export function ResultsPage({ state, slot, setSlot, tell, onSelectFailed, onPdf 
             </div>
           )}
           <div className="head">
+            <Ring result={result} />
             <div>
-              <div className="big">{passRate(result)}</div>
-              <span className="muted">passed, not counting skipped or not run</span>
+              <p className="muted">Passed, not counting skipped or not run</p>
+              <Split counts={result.counts} />
             </div>
-            <Split counts={result.counts} />
           </div>
+          <Details result={result} />
+          {result.games && <Games games={result.games} />}
+          {result.bets && <Bets bets={result.bets} />}
+          <Modules key={key} slot={slot} result={result} about={state.savedValues?.modules ?? {}} />
+          <Slowest result={result} />
           {failed.length > 0 ? (
-            <div className="charts">
-              <div>
-                <h3>Failures by area</h3>
-                {areas.map(([area, count]) => (
-                  <div className="hb" key={area} title={`${area}: ${count} failed`}>
-                    <span>{area}</span>
-                    <div>
-                      <i style={{ width: `${(count / areas[0][1]) * 100}%` }} />
-                    </div>
-                    <b>{count}</b>
-                  </div>
-                ))}
-              </div>
+            <div className="failures">
               <div>
                 <h3>Failed tests</h3>
                 <table>

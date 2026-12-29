@@ -2,7 +2,34 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
-test('DEMO_001: passes', { tag: ['@positive', '@AC-01'] }, () => {});
+test('DEMO_001: passes', { tag: ['@positive', '@AC-01'] }, async ({}, testInfo) => {
+  const attach = (name: string, value: unknown) =>
+    testInfo.attach(name, { body: JSON.stringify(value), contentType: 'application/json' });
+  await attach('app-info', { version: 'product-1.2', server: 'http://game.example', secret: 'x' });
+  await attach('bets', [{ game: 'Dogs', subGame: 'Flats', placed: true, stakes: [0.5], note: '' }]);
+  await attach('network-log', {
+    calls: [
+      {
+        kind: 'HTTP',
+        method: 'GET',
+        url: 'http://game.example/config',
+        params: { currency: '' },
+        status: 404,
+        ms: 12,
+        at: 1,
+        response: 'Not here',
+        problems: ['The server answered 404'],
+      },
+    ],
+    console: [],
+    leftOut: 0,
+  });
+  await attach('game-status', [
+    { id: 'A', game: 'Horses', subGame: 'Flats', needed: true, state: 'running' },
+    { id: 'B', game: 'Horses', subGame: 'Sprints', needed: false, state: 'down' },
+    { id: 'C', game: 'Horses', subGame: 'Wrong', needed: true, state: 'unknown' },
+  ]);
+});
 
 test('DEMO_002: fails and mentions a launch link', { tag: '@AC-02' }, () => {
   expect('https://game.example/start?launchToken=secret-value').toBe('something else');

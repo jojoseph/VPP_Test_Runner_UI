@@ -1,5 +1,6 @@
-// Prints the values saved in VPP_PW_Automation. The first argument is its folder.
-import { existsSync } from 'node:fs';
+// Prints the environments and values saved in VPP_PW_Automation.
+// Arguments: its folder, and the environment to use when the saved one is missing or unknown.
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -13,16 +14,22 @@ const { player } = await load('test-data/player.ts');
 
 // The part after ? can hold a launch token.
 const clean = (url) => url.split(/[?#]/)[0];
-const environment = process.env.TEST_ENV;
+const environment = [process.env.TEST_ENV, process.argv[3]].find(
+  (name) => name && Object.hasOwn(environments, name),
+);
 const launcherUrls = Object.fromEntries(
   Object.entries(environments).map(([name, value]) => [name, clean(value.launcherUrl)]),
 );
+
+const modulesFile = path.join(folder, 'tests/modules.json');
+const modules = existsSync(modulesFile) ? JSON.parse(readFileSync(modulesFile, 'utf8')) : {};
 
 console.log(
   JSON.stringify({
     environment,
     launcherUrl: clean(process.env.LAUNCHER_URL || launcherUrls[environment] || ''),
     launcherUrls,
+    modules,
     playerId: player.id,
     currency: player.currency,
     jurisdiction: player.jurisdiction,

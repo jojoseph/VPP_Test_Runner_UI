@@ -8,6 +8,7 @@ import { loadProject } from '../src/project.ts';
 import { ResultStore } from '../src/result-store.ts';
 import { summarise } from '../src/results.ts';
 import type { RunEvent } from '../src/reporter.ts';
+import { readSavedValues } from '../src/saved-values.ts';
 import { buildEnv } from '../src/settings.ts';
 import { SuiteStore } from '../src/suites.ts';
 import { copyProject, git, newFolder, openApp } from '../tests/helpers.ts';
@@ -15,6 +16,7 @@ import { copyProject, git, newFolder, openApp } from '../tests/helpers.ts';
 const root = path.resolve(import.meta.dirname, '..');
 const target = path.resolve(root, '../AutomatioFW/tutorialUI-pictures');
 const vpp = loadProject(path.join(root, 'projects/vpp.json'));
+await readSavedValues(vpp);
 const catalogue = await listTests(vpp, buildEnv(vpp, {}));
 const ids = catalogue.tests.map((test) => test.id);
 
@@ -43,6 +45,32 @@ new ResultStore(dataFolder).save(
     startedAt: '2026-12-29T09:00:00Z',
     seconds: 260,
     ...summarise(ids, events),
+    app: {
+      version: 'product-5.0.1.3',
+      launcher: 'http://launcher.example/index.html',
+      server: 'http://game.example',
+      browser: 'Chromium 150.0',
+      screen: '1366 x 768',
+      player: '123456',
+      currency: 'GBP',
+      jurisdiction: 'GB',
+    },
+    games: (
+      [
+        ['Horses', 'USA', 'running'],
+        ['Horses', 'Sprints', 'down'],
+        ['Horses', 'Flats', 'running'],
+        ['Football', 'World Cup', 'down'],
+        ['Football', 'Euro', 'blocked'],
+        ['Dogs', 'Flats', 'running'],
+      ] as const
+    ).map(([game, subGame, state]) => ({
+      id: `${game} ${subGame}`,
+      game,
+      subGame,
+      needed: true,
+      state,
+    })),
   },
   catalogue.tests,
   daily.settings,
@@ -79,6 +107,7 @@ try {
   await picture('7-ci-cd');
   await open('Results', 'Daily launch check results');
   await page.locator('.big').waitFor();
+  await page.setViewportSize({ width: 1200, height: 1500 });
   await picture('5-results');
 } finally {
   await browser.close();

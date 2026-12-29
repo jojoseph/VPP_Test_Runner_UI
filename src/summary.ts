@@ -20,6 +20,43 @@ export function failuresByArea({ tests }: Pick<SavedResult, 'tests'>): [string, 
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
+export function resultsByArea({ tests }: Pick<SavedResult, 'tests'>) {
+  return [...Map.groupBy(tests, (test) => test.area)].map(([area, list]) => {
+    const count = (status: Status) => list.filter((test) => test.status === status).length;
+    const counts = Object.fromEntries(statusOrder.map((status) => [status, count(status)]));
+    return { area, tests: list, counts: counts as Record<Status, number> };
+  });
+}
+
+/** One or two sentences about the tests of a module. */
+export function moduleSummary(tests: SavedResult['tests']): string {
+  const { length } = tests;
+  const count = (status: Status) => tests.filter((test) => test.status === status).length;
+  const passed = count('passed') + count('flaky');
+  const start =
+    passed === length
+      ? length === 1
+        ? 'The test passed.'
+        : `All ${length} tests passed.`
+      : `${passed} of ${length} tests passed.`;
+  const others = statusOrder
+    .filter((status) => status !== 'passed' && count(status))
+    .map((status) => {
+      const ids = tests.filter((test) => test.status === status).map((test) => test.id);
+      return `${status.charAt(0).toUpperCase()}${status.slice(1)}: ${ids.join(', ')}.`;
+    });
+  const problems = tests.filter((test) => test.calls?.problems).length;
+  if (problems) others.push(`Tests with a possible API problem: ${problems}.`);
+  return [start, ...others].join(' ');
+}
+
+export function slowest({ tests }: Pick<SavedResult, 'tests'>, limit: number) {
+  return tests
+    .filter((test) => test.seconds > 0)
+    .sort((a, b) => b.seconds - a.seconds)
+    .slice(0, limit);
+}
+
 /** Turns a Playwright error into one plain sentence. */
 export function shortReason(error = ''): string {
   const find = (pattern: RegExp) => pattern.exec(error)?.[1];

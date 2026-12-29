@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { listTests, type Catalogue } from './catalogue.ts';
 import { playwrightCli, type Project } from './project.ts';
 import { redact } from './redact.ts';
+import { newDetails } from './result-store.ts';
 import type { RunEvent } from './reporter.ts';
 import { summarise, type RunResult } from './results.ts';
 import { buildEnv, runOptions } from './settings.ts';
@@ -35,10 +36,13 @@ export async function runTests(request: RunRequest): Promise<RunResult> {
   mkdirSync(dataFolder, { recursive: true });
   const release = lock(path.join(dataFolder, 'run.lock'));
   const listFile = path.join(dataFolder, 'selected-tests.txt');
+  const detailsFolder = path.resolve(dataFolder, newDetails);
   const eventsFile = path.join(dataFolder, 'events.jsonl');
   try {
     writeFileSync(listFile, ids.map((id) => known.get(id)!.listLine).join('\n') + '\n');
     writeFileSync(eventsFile, '');
+    rmSync(detailsFolder, { recursive: true, force: true });
+    mkdirSync(detailsFolder);
 
     // Playwright silently skips a listed test that it cannot find, so ask it first.
     const found = await listTests(project, env, listFile);
@@ -83,6 +87,7 @@ export async function runTests(request: RunRequest): Promise<RunResult> {
             ...runEnv,
             PW_TEST_REPORTER: fileURLToPath(new URL('./reporter.ts', import.meta.url)),
             TEST_RUNNER_EVENTS: events,
+            TEST_RUNNER_DETAILS: detailsFolder,
           },
           stdio: ['ignore', 'pipe', 'pipe'],
           detached: process.platform !== 'win32',

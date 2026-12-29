@@ -1,5 +1,5 @@
-export const plural = (count: number) =>
-  `${count.toLocaleString('en-GB')} ${count === 1 ? 'test' : 'tests'}`;
+export const plural = (count: number, word = 'test') =>
+  `${count.toLocaleString('en-GB')} ${word}${count === 1 ? '' : 's'}`;
 
 export const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 

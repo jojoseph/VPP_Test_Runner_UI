@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { TestCase } from './catalogue.ts';
+import { cleanApp, cleanGames } from './details.ts';
 import type { Project } from './project.ts';
 import { redact } from './redact.ts';
 import type { SavedResult } from './result-store.ts';
@@ -33,7 +34,8 @@ export function saveProfile(
     throw new UserError('Only a PC that gets its scripts from Git can save a profile.');
   }
   const name = profileName(suite.name);
-  const { settings } = suite;
+  // The pipeline has no screen to show a browser on.
+  const { headed: _headed, ...settings } = suite.settings;
   const profile = {
     version: 1,
     name: suite.name,
@@ -143,6 +145,8 @@ export async function readPipelineResult(
       errors: [],
       environment: data.environment,
       settings: suite?.settings ?? {},
+      app: cleanApp(data.app),
+      games: cleanGames(data.games),
       source: 'GitHub Actions',
     },
   };

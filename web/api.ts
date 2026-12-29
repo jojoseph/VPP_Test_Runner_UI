@@ -1,3 +1,4 @@
+import type { TestDetails } from '../src/details.ts';
 import type { SavedResult } from '../src/result-store.ts';
 import type { AppState } from '../src/server.ts';
 
@@ -47,6 +48,8 @@ export async function downloadScripts(): Promise<string> {
   return `${name}.zip`;
 }
 
+export const getDetails = (slot: string, id: string) =>
+  send<TestDetails>('GET', `results/${slot}/tests/${id}`);
 export const getResult = (slot: string) => send<SavedResult>('GET', `results/${slot}`);
 
 export async function loadState(): Promise<AppState> {

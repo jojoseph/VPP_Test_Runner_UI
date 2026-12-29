@@ -9,8 +9,12 @@ export interface Settings {
   currency?: string;
   jurisdiction?: string;
   balanceSymbol?: string;
+  /** Only for the results. The version that is tested depends on the environment. */
+  appVersion?: string;
   browsers?: number;
   retries?: number;
+  /** Shows the browser while the tests run. */
+  headed?: boolean;
 }
 
 export type SettingName = keyof Settings;
@@ -24,6 +28,7 @@ export const variables = {
   currency: 'PLAYER_CURRENCY',
   jurisdiction: 'PLAYER_JURISDICTION',
   balanceSymbol: 'BALANCE_SYMBOL',
+  appVersion: 'APP_VERSION',
 } as const;
 
 export const maxRetries = 2;
@@ -45,6 +50,7 @@ export function findProblem(
     if (setting === undefined) continue;
     const isText = Object.hasOwn(variables, name);
     const isNumber = name === 'browsers' || name === 'retries';
+    if (name === 'headed' && typeof setting === 'boolean') continue;
     if (!isText && !isNumber) return { message: `The setting "${name}" is not known.` };
     const valid = isText
       ? typeof setting === 'string' && setting.length <= 500 && !/\p{Cc}/u.test(setting)
@@ -55,7 +61,10 @@ export function findProblem(
   const settings = value as Settings;
   const { environment, launcherUrl, browsers = 1, retries = 0 } = settings;
   if (environment && !limits.environments.includes(environment)) {
-    return { field: 'environment', message: 'This environment is not approved.' };
+    return {
+      field: 'environment',
+      message: 'This environment is not in the scripts. Choose another one.',
+    };
   }
   if (launcherUrl && !isApproved(launcherUrl, limits.approvedOrigins)) {
     return { field: 'launcherUrl', message: 'The launcher URL is not on an approved address.' };
