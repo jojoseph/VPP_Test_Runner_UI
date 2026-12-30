@@ -1,6 +1,7 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import type { FullConfig, Reporter, Suite, TestCase, TestResult } from '@playwright/test/reporter';
 import path from 'node:path';
+import { launchOf, type LaunchType } from './area.ts';
 import {
   cleanApp,
   cleanBets,
@@ -12,12 +13,17 @@ import {
   type TestDetails,
 } from './details.ts';
 import { redact } from './redact.ts';
+import { keyOf } from './results.ts';
+import { readSteps, type RawStep } from './steps.ts';
 
 export type RunEvent =
   | { type: 'begin'; ids: string[]; browsers: number }
   | {
       type: 'test';
       id: string;
+      launch?: LaunchType;
+      /** Set when languages were chosen for the run. */
+      language?: string;
       outcome: ReturnType<TestCase['outcome']>;
       interrupted: boolean;
       seconds: number;
@@ -30,6 +36,9 @@ export type RunEvent =
   | { type: 'error'; message: string };
 
 const idOf = (test: TestCase) => test.title.split(':')[0];
+/** Each chosen language is a Playwright project of its own. */
+const languageOf = (test: TestCase) =>
+  process.env.LANGUAGES ? test.parent.project()?.name : undefined;
 
 function readAttachment(result: TestResult, name: string): unknown {
   const body = result.attachments.find((item) => item.name === name)?.body;
@@ -42,25 +51,32 @@ function readAttachment(result: TestResult, name: string): unknown {
 
 /** Runs inside the automation project's Playwright, next to its own reporters. */
 export default class ProgressReporter implements Reporter {
+  private folder = '';
+
   printsToStdio(): boolean {
     return false;
   }
 
   onBegin(config: FullConfig, suite: Suite): void {
+    this.folder = config.rootDir;
     this.write({ type: 'begin', ids: suite.allTests().map(idOf), browsers: config.workers });
   }
 
   onTestEnd(test: TestCase, result: TestResult): void {
+    const launch = launchOf(path.relative(this.folder, test.location.file));
+    const language = languageOf(test);
     this.write({
       type: 'test',
       id: idOf(test),
+      launch,
+      language,
       outcome: test.outcome(),
       interrupted: result.status === 'interrupted',
       seconds: result.duration / 1000,
       error: result.error?.message && redact(result.error.message),
       app: cleanApp(readAttachment(result, 'app-info')),
-      games: cleanGames(readAttachment(result, 'game-status')),
-      bets: cleanBets(readAttachment(result, 'bets')),
+      games: cleanGames(readAttachment(result, 'game-status'), launch),
+      bets: cleanBets(readAttachment(result, 'bets'), launch)?.map((bet) => ({ ...bet, language })),
       calls: this.saveDetails(test, result),
     });
   }
@@ -76,19 +92,20 @@ export default class ProgressReporter implements Reporter {
     const log = readAttachment(result, 'network-log') as Partial<TestDetails> | undefined;
     const calls = log?.calls ?? [];
     const details: TestDetails = {
-      steps: result.steps
-        .filter((step) => step.category === 'test.step')
-        .map((step) => ({
-          title: step.title,
-          seconds: step.duration / 1000,
-          failed: !!step.error,
-        })),
+      steps: readSteps(result.steps as RawStep[]).map((step) => ({
+        ...step,
+        title: redact(step.title),
+      })),
       notes: result.annotations.map(({ type, description }) => `${type}: ${description ?? ''}`),
       calls,
       console: log?.console ?? [],
+      pages: log?.pages ?? [],
       leftOut: log?.leftOut ?? 0,
     };
-    writeFileSync(path.join(folder, `${idOf(test)}.json`), JSON.stringify(details));
+    writeFileSync(
+      path.join(folder, `${keyOf({ id: idOf(test), language: languageOf(test) })}.json`),
+      JSON.stringify(details),
+    );
     return { total: calls.length, problems: calls.filter((call) => call.problems.length).length };
   }
 

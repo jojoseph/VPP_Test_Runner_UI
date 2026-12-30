@@ -62,6 +62,12 @@ export function ScriptsPanel({ state, ask, tell, reload }: Props) {
             <p>
               Version {version.id}, {dateTime(version.date)}
             </p>
+            {scripts.edited && (
+              <p className="err">
+                You added or changed tests on this PC, and this version replaces them. Choose
+                Cancel, then Share my changes, and add that file again after the installation.
+              </p>
+            )}
             {older && <p className="err">This version is older than the one on this PC.</p>}
             <p>
               A zip holds code that runs on this PC, and the app cannot prove that it is safe.
@@ -101,7 +107,8 @@ export function ScriptsPanel({ state, ask, tell, reload }: Props) {
         <>
           {scripts.edited && (
             <p>
-              The scripts on this PC have changes that are not committed. A zip leaves them out.
+              The scripts on this PC have changes that are not committed. A zip leaves them out. To
+              send them to a colleague, choose Share my changes.
             </p>
           )}
           <div className="row">
@@ -122,6 +129,7 @@ export function ScriptsPanel({ state, ask, tell, reload }: Props) {
             ref={picker}
             type="file"
             accept=".zip"
+            aria-label="Zip with scripts"
             hidden
             onChange={(event) => {
               const [file] = event.target.files!;

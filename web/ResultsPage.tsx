@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import type { SavedResult } from '../src/result-store.ts';
 import type { AppState } from '../src/server.ts';
 import { noSuite, type Status } from '../src/results.ts';
-import { dateTime, duration, shortReason, statusOrder } from '../src/summary.ts';
+import { appName } from '../src/app-name.ts';
+import { dateTime, duration, endOf, fileTime, statusOrder } from '../src/summary.ts';
 import { getResult, post } from './api.ts';
-import { Bets, Modules } from './Modules.tsx';
+import { Bets, FailedTests, Modules } from './Modules.tsx';
+import { LanguageResults } from './Languages.tsx';
 import { Details, Games, Ring, Slowest } from './ResultDetails.tsx';
-import { capital, plural } from './text.ts';
+import { plural } from './text.ts';
 
 const css = (status: Status) => status.replace(' ', '-');
 
@@ -50,6 +52,7 @@ export function ResultsPage({ state, slot, setSlot, tell, onSelectFailed, onPdf 
   const startedAt = state.results.find((item) => item.slot === slot)?.startedAt;
   const [loaded, setLoaded] = useState<{ key: string; result: SavedResult }>();
   const [making, setMaking] = useState(false);
+  const [language, setLanguage] = useState('');
   const key = `${slot} ${startedAt}`;
   const result = startedAt && loaded?.key === key ? loaded.result : undefined;
 
@@ -83,6 +86,12 @@ export function ResultsPage({ state, slot, setSlot, tell, onSelectFailed, onPdf 
     state.suites.find((suite) => suite.id === id)?.name ?? 'Runs without a suite';
   const slots = new Set([...state.results.map((item) => item.slot), slot]);
   const live = run?.slot === slot ? run : undefined;
+  const spoken = result?.tests.some((test) => test.language === language);
+  /** The result with only the tests of the language that was chosen. */
+  const shown =
+    result && spoken && language
+      ? { ...result, tests: result.tests.filter((test) => test.language === language) }
+      : result;
   const failed = result?.tests.filter((test) => test.status === 'failed') ?? [];
 
   return (
@@ -92,8 +101,9 @@ export function ResultsPage({ state, slot, setSlot, tell, onSelectFailed, onPdf 
           <h2>{slot === noSuite ? 'Results' : `${nameOf(slot)} results`}</h2>
           {result && !live && (
             <p className="muted">
-              {dateTime(result.startedAt)}, {result.environment.toUpperCase()},{' '}
-              {plural(result.tests.length)}, {duration(result.seconds)}
+              Run started {dateTime(result.startedAt)}, ended {dateTime(endOf(result))} (
+              {duration(result.seconds)}). {result.environment.toUpperCase()},{' '}
+              {plural(result.tests.length)}
               {result.source && `, ${result.source}`}
             </p>
           )}
@@ -128,7 +138,10 @@ export function ResultsPage({ state, slot, setSlot, tell, onSelectFailed, onPdf 
           disabled={!result || !!live || making}
           onClick={async () => {
             setMaking(true);
-            await onPdf(`results/${slot}/pdf`, `${nameOf(slot)} summary`);
+            await onPdf(
+              `results/${slot}/pdf`,
+              `${slot === noSuite ? appName : nameOf(slot)} ${fileTime(result!.startedAt)}`,
+            );
             setMaking(false);
           }}
         >
@@ -185,45 +198,29 @@ export function ResultsPage({ state, slot, setSlot, tell, onSelectFailed, onPdf 
               <Split counts={result.counts} />
             </div>
           </div>
+          <LanguageResults
+            result={result}
+            languages={state.limits.languages}
+            chosen={spoken ? language : ''}
+            choose={setLanguage}
+          />
+          <FailedTests
+            key={`failed ${key}`}
+            slot={slot}
+            result={shown!}
+            languages={state.limits.languages}
+          />
           <Details result={result} />
           {result.games && <Games games={result.games} />}
-          {result.bets && <Bets bets={result.bets} />}
-          <Modules key={key} slot={slot} result={result} about={state.savedValues?.modules ?? {}} />
+          {result.bets && <Bets bets={result.bets} languages={state.limits.languages} />}
+          <Modules
+            key={key}
+            slot={slot}
+            result={shown!}
+            about={state.savedValues?.modules ?? {}}
+            languages={state.limits.languages}
+          />
           <Slowest result={result} />
-          {failed.length > 0 ? (
-            <div className="failures">
-              <div>
-                <h3>Failed tests</h3>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Test</th>
-                      <th>Title and reason</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {failed.slice(0, 200).map((test) => (
-                      <tr key={test.id}>
-                        <td>{test.id}</td>
-                        <td>
-                          {capital(test.title)}
-                          <details>
-                            <summary>{shortReason(test.error)}</summary>
-                            <pre>{test.error}</pre>
-                          </details>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {failed.length > 200 && (
-                  <p className="muted">The first 200 are shown. The PDF lists them all.</p>
-                )}
-              </div>
-            </div>
-          ) : (
-            result.state === 'finished' && <p>No tests failed.</p>
-          )}
         </>
       )}
     </section>

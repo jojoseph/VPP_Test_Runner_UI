@@ -906,3 +906,166 @@ section.modules {
 .stakes {
   white-space: nowrap;
 }
+.launches {
+  display: grid;
+  /* Leaves room for more launch types. */
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.launches button {
+  height: auto;
+  text-align: left;
+  padding: 10px 16px;
+  display: grid;
+}
+.launches span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.launches [aria-pressed='true'] {
+  background: var(--act-soft);
+  border-color: var(--act);
+  box-shadow: inset 0 0 0 1px var(--act);
+}
+.games h4 small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.games .video {
+  display: block;
+  font-size: 12px;
+}
+.developers,
+.reproduce {
+  margin: 10px 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.developers h4,
+.reproduce h4 {
+  margin: 0;
+}
+.developers dt,
+.reproduce dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.developers dd,
+.reproduce dd {
+  margin: 0 0 8px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.test .reason {
+  grid-column: 2/-1;
+}
+.call td,
+.pages li {
+  overflow-wrap: anywhere;
+}
+
+section.failures {
+  margin: 0 0 20px;
+  padding: 20px;
+}
+.failures > h3 {
+  margin: 0 0 4px;
+}
+
+.languages {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 2px 14px 10px;
+  margin: 0;
+  min-width: 0;
+}
+.languages .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 4px 10px;
+  margin-top: 6px;
+}
+.languages label {
+  font-weight: 400;
+  margin: 0;
+}
+.languages input {
+  width: auto;
+  height: auto;
+}
+.languages .row {
+  flex-wrap: nowrap;
+  margin: 0;
+}
+.languages small {
+  display: inline;
+  color: var(--muted);
+}
+.test .language {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--act-soft);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.steps {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.steps li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.steps i {
+  font-style: normal;
+  font-weight: 700;
+  color: var(--act);
+}
+.steps .bad i {
+  color: var(--fail);
+}
+.steps span {
+  overflow-wrap: anywhere;
+}
+.steps em {
+  display: block;
+}
+.steps small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.languages button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.reproduce h5 {
+  margin: 14px 0 4px;
+}
+dialog:has(.share) {
+  width: min(760px, calc(100vw - 32px));
+}
+.share {
+  max-height: 34vh;
+  overflow: auto;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.share label {
+  margin: 4px 0;
+}
+.share small {
+  color: var(--muted);
+}
+dialog .share .row {
+  margin: 0;
+  justify-content: flex-start;
+}

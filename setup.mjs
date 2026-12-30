@@ -63,7 +63,12 @@ run('Preparing the screens', root, npm, 'run', 'build');
 if (process.platform === 'win32' && !process.argv.includes('--no-shortcut')) {
   // Paths travel as environment variables, so no character in them can change the command.
   const command = `
-    $file = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Test Runner.lnk'
+    $file = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Inspired Test Runner.lnk'
+    # The app had another name before. Its shortcut is renamed, so there is only one.
+    $old = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Test Runner.lnk'
+    if ((Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath $file)) {
+      Rename-Item -LiteralPath $old -NewName 'Inspired Test Runner.lnk'
+    }
     if (-not (Test-Path -LiteralPath $file)) {
       $link = (New-Object -ComObject WScript.Shell).CreateShortcut($file)
       $link.TargetPath = $env:RUNNER_TARGET

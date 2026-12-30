@@ -1,16 +1,17 @@
 import { useRef } from 'react';
+import type { TestCase } from '../src/catalogue.ts';
 import type { ImportCheck } from '../src/server.ts';
 import type { SettingName, Settings } from '../src/settings-rules.ts';
 import { writeSuiteFile, type SuiteContent } from '../src/suite-file.ts';
 import type { SavedSuite } from '../src/suites.ts';
 import { post, put, remove, saveFile } from './api.ts';
 import type { Question } from './Dialog.tsx';
-import { settingNames } from './SettingsPage.tsx';
-import { plural, someOf } from './text.ts';
+import { settingNames, showValue } from './SettingsPage.tsx';
+import { countLaunches, plural, someOf } from './text.ts';
 
 const describe = (settings: Settings) =>
   Object.entries(settings)
-    .map(([name, value]) => `${settingNames[name as SettingName]}: ${value}`)
+    .map(([name, value]) => `${settingNames[name as SettingName]}: ${showValue(name, value)}`)
     .join(', ') || 'Uses the saved settings';
 
 function download(suites: SuiteContent[]) {
@@ -20,6 +21,7 @@ function download(suites: SuiteContent[]) {
 
 interface Props {
   suites: SavedSuite[];
+  tests: TestCase[];
   known: ReadonlySet<string>;
   /** There is no test list to compare with yet. */
   loading: boolean;
@@ -34,6 +36,7 @@ interface Props {
 
 export function SuitesPage({
   suites,
+  tests,
   known,
   loading,
   ask,
@@ -45,6 +48,9 @@ export function SuitesPage({
   reload,
 }: Props) {
   const picker = useRef<HTMLInputElement>(null);
+  const launches = new Map(tests.map((test) => [test.id, test.launch]));
+  const launchesOf = ({ ids }: SavedSuite) =>
+    countLaunches(ids.flatMap((id) => launches.get(id) ?? []));
 
   function rename(suite: SavedSuite) {
     ask({
@@ -163,7 +169,8 @@ export function SuitesPage({
             <div>
               <h3>{suite.name}</h3>
               <p>
-                {plural(suite.ids.length)}. {describe(suite.settings)}
+                {plural(suite.ids.length)}
+                {!loading && ` (${launchesOf(suite)})`}. {describe(suite.settings)}
               </p>
               {missing > 0 && (
                 <p className="err">{plural(missing)} not in the scripts on this PC</p>

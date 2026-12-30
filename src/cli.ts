@@ -6,7 +6,7 @@ import { loadProject } from './project.ts';
 import { runTests } from './runner.ts';
 import { readSavedValues } from './saved-values.ts';
 import { ResultStore } from './result-store.ts';
-import { noSuite } from './results.ts';
+import { keyOf, noSuite } from './results.ts';
 import { buildEnv } from './settings.ts';
 import type { Settings } from './settings-rules.ts';
 
@@ -15,7 +15,9 @@ const usage = `Usage:
   npm run runner -- run --ids GAME_001,GAME_002
   npm run runner -- run --suite smoke
 
-Optional: --environment --url --player --currency --jurisdiction --symbol --browsers --retries --headed`;
+Optional: --environment --url --player --currency --jurisdiction --symbol --browsers --tabs --retries --headed
+Languages: --languages es-ES,el-GR
+Full game URLs: --multi-url --single-url`;
 
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
@@ -31,6 +33,10 @@ async function main(): Promise<void> {
       symbol: { type: 'string' },
       browsers: { type: 'string' },
       retries: { type: 'string' },
+      tabs: { type: 'string' },
+      languages: { type: 'string' },
+      'multi-url': { type: 'string' },
+      'single-url': { type: 'string' },
       headed: { type: 'boolean' },
     },
   });
@@ -46,6 +52,10 @@ async function main(): Promise<void> {
     balanceSymbol: values.symbol,
     browsers: values.browsers === undefined ? undefined : Number(values.browsers),
     retries: values.retries === undefined ? undefined : Number(values.retries),
+    tabs: values.tabs === undefined ? undefined : Number(values.tabs),
+    languages: values.languages,
+    multiGameUrl: values['multi-url'],
+    singleGameUrl: values['single-url'],
     headed: values.headed,
   };
   const root = fileURLToPath(new URL('..', import.meta.url));
@@ -83,7 +93,7 @@ async function main(): Promise<void> {
         console.log(`Running ${event.ids.length} tests, browsers: ${event.browsers}`);
       }
       if (event.type === 'test') {
-        console.log(`  ${event.id} ${event.outcome} ${event.seconds.toFixed(1)}s`);
+        console.log(`  ${keyOf(event)} ${event.outcome} ${event.seconds.toFixed(1)}s`);
       }
     },
   });

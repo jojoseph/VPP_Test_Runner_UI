@@ -29,7 +29,11 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 export function saveFile(content: Blob, name: string, extension: string): void {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(content);
-  const clean = name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+  // PDFs keep the name of the suite as it is, without signs that Windows refuses.
+  const clean =
+    extension === 'pdf'
+      ? name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, '-').trim()
+      : name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
   link.download = `${clean || 'file'}.${extension}`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -48,8 +52,9 @@ export async function downloadScripts(): Promise<string> {
   return `${name}.zip`;
 }
 
-export const getDetails = (slot: string, id: string) =>
-  send<TestDetails>('GET', `results/${slot}/tests/${id}`);
+/** The key names the test, and its language if one was chosen. */
+export const getDetails = (slot: string, key: string) =>
+  send<TestDetails>('GET', `results/${slot}/tests/${encodeURIComponent(key)}`);
 export const getResult = (slot: string) => send<SavedResult>('GET', `results/${slot}`);
 
 export async function loadState(): Promise<AppState> {

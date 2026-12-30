@@ -4,7 +4,10 @@
   "exclude": ["framework/"],
   "defaultEnvironment": "qa2",
   "maxBrowsers": 2,
+  "maxTabs": 3,
+  "gameDomains": ["inseincvirtuals.com"],
   "watch": ["tests", "environments"],
+  "share": ["src/", "tests/", "test-data/", "environments/"],
   "valuesScript": "vpp-values.mjs",
   "pipelineUrl": "https://github.com/jojoseph/VPP_PW_Automation/actions/workflows/tests.yml"
 }

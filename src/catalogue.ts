@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { apiPrefix } from './area.ts';
+import { apiPrefix, launchOf, type LaunchType } from './area.ts';
 import { playwrightCli, type Project } from './project.ts';
 import { redact } from './redact.ts';
 
@@ -11,6 +11,7 @@ export interface TestCase {
   id: string;
   title: string;
   area: string;
+  launch: LaunchType;
   file: string;
   /** The line that selects this test in Playwright's --test-list file. */
   listLine: string;
@@ -55,6 +56,7 @@ export function buildCatalogue(suites: ListedSuite[], exclude: string[]): Catalo
           id: match[1],
           title: match[2],
           area: areaName(file),
+          launch: launchOf(file),
           file,
           listLine: [file, ...titles].join(' › '),
           criteria: tags.filter((tag) => /^AC-\d+$/.test(tag)),
@@ -77,7 +79,7 @@ function areaName(file: string): string {
   const name = path.posix.basename(file).replace(/\.(spec|test)\.\w+$/, '');
   const words = name.replaceAll(/[-_]+/g, ' ');
   const title = words.charAt(0).toUpperCase() + words.slice(1);
-  return file.startsWith('api/') ? `${apiPrefix}${title}` : title;
+  return /^(single\/)?api\//.test(file) ? `${apiPrefix}${title}` : title;
 }
 
 /** Works out Regression, Smoke and Sanity for each area. An area is one spec file. */

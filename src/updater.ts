@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -9,12 +10,21 @@ import {
   rmSync,
   symlinkSync,
   unlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import type { Catalogue } from './catalogue.ts';
 import { playwrightCli, type Project } from './project.ts';
+import {
+  isShared,
+  listShared,
+  planChanges,
+  readText,
+  type ChangedFile,
+  type ChangesFile,
+} from './changes.ts';
 import { placesFor, recoverScripts } from './recover.ts';
 import { redact } from './redact.ts';
 import { lock } from './runner.ts';
@@ -34,6 +44,12 @@ export interface ScriptInfo {
   branch?: string;
   /** Someone changed the scripts on this PC and has not committed them. */
   edited: boolean;
+}
+
+/** What the last added changes replaced, so that they can be undone. */
+interface LastChanges {
+  date: string;
+  files: { path: string; before?: string; after: string }[];
 }
 
 export interface UpdateState {
@@ -79,6 +95,9 @@ export class Updater {
   state: UpdateState = { step: '' };
 
   private readonly options: UpdaterOptions;
+  /** The scripts as they were installed, to see what was changed since then. */
+  private readonly installed: string;
+  private readonly lastChanges: string;
   private readonly folder: string;
   private readonly work: string;
   private readonly staged: string;
@@ -89,6 +108,8 @@ export class Updater {
   constructor(options: UpdaterOptions) {
     this.options = options;
     this.folder = options.project.folder;
+    this.installed = path.join(options.dataFolder, 'installed-scripts.zip');
+    this.lastChanges = path.join(options.dataFolder, 'last-changes.json');
     ({
       work: this.work,
       staged: this.staged,
@@ -102,6 +123,8 @@ export class Updater {
       const file = path.join(this.folder, versionFile);
       const version = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
       this.info = { source: 'zip', version, edited: false };
+      const before = await this.readInstalled().catch(() => undefined);
+      this.info.edited = !!before && this.compareWith(before).length > 0;
       return;
     }
     try {
@@ -148,7 +171,222 @@ export class Updater {
   async updateFromZip(content: Buffer): Promise<void> {
     this.requireZipFolder();
     const zip = await readScriptZip(content, this.projectName());
-    this.begin(() => this.fromZip(zip));
+    this.begin(async () => {
+      const message = await this.fromZip(zip);
+      mkdirSync(this.options.dataFolder, { recursive: true });
+      writeFileSync(this.installed, content);
+      return message;
+    });
+  }
+
+  /** The new and changed files of this PC, and those that were deleted. */
+  async readChanges(): Promise<{ files: ChangedFile[]; deleted: string[] }> {
+    if (!existsSync(path.join(this.folder, '.git'))) {
+      const before = await this.readInstalled();
+      // Without the older version, every file is offered. The receiver leaves out equal ones.
+      const files = this.compareWith(before ?? new Map());
+      const deleted = [...(before?.keys() ?? [])].filter(
+        (name) => isShared(this.options.project, name) && !existsSync(path.join(this.folder, name)),
+      );
+      return { files, deleted };
+    }
+    const { share } = this.options.project;
+    const names = (text: string) => text.split('\0').filter(Boolean);
+    try {
+      const base = await this.sharedCommit();
+      const diff = ['diff', '--name-only', '--no-renames', '-z'];
+      const [changed, added, deleted] = await Promise.all([
+        this.git(...diff, '--diff-filter=d', base, '--', ...share),
+        this.git('ls-files', '--others', '--exclude-standard', '-z', '--', ...share),
+        this.git(...diff, '--diff-filter=D', base, '--', ...share),
+      ]);
+      const before = names(await this.git('ls-tree', '-r', '--name-only', '-z', base));
+      const files = await Promise.all(
+        [...new Set([...names(changed), ...names(added)])]
+          .filter((name) => isShared(this.options.project, name))
+          .map(async (name): Promise<ChangedFile> => {
+            const content = readText(path.join(this.folder, name))!;
+            if (!before.includes(name)) return { path: name, content };
+            return { path: name, content, base: await this.readOld(base, name) };
+          }),
+      );
+      return { files: files.filter((file) => file.content !== file.base), deleted: names(deleted) };
+    } catch {
+      throw new UserError('Git is missing, or could not compare the scripts on this PC.');
+    }
+  }
+
+  projectId(): string {
+    return this.projectName();
+  }
+
+  /** The date of the changes that can be undone. */
+  get canUndo(): string | undefined {
+    return this.readLast()?.date;
+  }
+
+  /**
+   * Adds the files of a colleague. A copy with them must list its tests first, so a file that is
+   * missing or an ID that is used twice changes nothing here.
+   */
+  addChanges(changes: ChangesFile, clash: 'mine' | 'theirs', then: () => string): void {
+    this.begin(async () => {
+      this.step('Comparing the files');
+      const plan = await planChanges(this.folder, changes.files);
+      const wanted = plan.flatMap(({ path: name, state, content, theirs }) => {
+        const text = state === 'clash' && clash === 'theirs' ? theirs : content;
+        return text === undefined ? [] : [{ path: name, text }];
+      });
+      if (!wanted.length) return ['You already have these scripts.', then()].join(' ').trim();
+
+      this.step('Checking the tests');
+      this.copyProject();
+      const write = (folder: string) => {
+        for (const { path: name, text } of wanted) {
+          const file = path.join(folder, name);
+          mkdirSync(path.dirname(file), { recursive: true });
+          writeFileSync(file, text);
+        }
+      };
+      write(this.staged);
+      const { project, list } = this.options;
+      const none = (): Catalogue => ({ tests: [], problems: [] });
+      const before = await list(project).catch(none);
+      const after = await list({ ...project, folder: this.staged });
+      const problems = after.problems.filter((problem) => !before.problems.includes(problem));
+      if (problems.length) {
+        throw new UserError(
+          `${problems.slice(0, 5).join(' ')} Ask your colleague to change it and share again.`,
+        );
+      }
+
+      this.step('Adding the changes');
+      const last: LastChanges = {
+        date: new Date().toISOString(),
+        files: wanted.map(({ path: name, text }) => ({
+          path: name,
+          before: readText(path.join(this.folder, name)),
+          after: text,
+        })),
+      };
+      this.options.pause();
+      try {
+        writeFileSync(this.lastChanges, JSON.stringify(last));
+        try {
+          write(this.folder);
+        } catch (error) {
+          this.putBack(last);
+          throw error;
+        }
+      } finally {
+        await this.options.resume().catch(() => {});
+      }
+      const [old, next] = [before, after].map(({ tests }) => new Set(tests.map((t) => t.id)));
+      const added = [...next.difference(old)];
+      const removed = [...old.difference(next)];
+      const files = `${wanted.length} ${wanted.length === 1 ? 'file' : 'files'}`;
+      return [
+        `Added ${files}.`,
+        added.length ? `New tests: ${added.slice(0, 20).join(', ')}.` : 'No new tests.',
+        ...(added.length > 20 ? [`And ${added.length - 20} more.`] : []),
+        ...(removed.length ? [`Removed tests: ${removed.slice(0, 20).join(', ')}.`] : []),
+        then(),
+      ]
+        .join(' ')
+        .trim();
+    });
+  }
+
+  undoChanges(): void {
+    this.begin(async () => {
+      this.step('Undoing the changes');
+      const last = this.readLast();
+      if (!last) throw new UserError('There is nothing to undo.');
+      const edited = last.files.find(
+        ({ path: name, after }) => readText(path.join(this.folder, name)) !== after,
+      );
+      if (edited) throw new UserError(`${edited.path} was changed after it was added.`);
+      this.options.pause();
+      try {
+        this.putBack(last);
+      } finally {
+        await this.options.resume().catch(() => {});
+      }
+      return 'The added changes were undone. Added suites were kept.';
+    });
+  }
+
+  private readLast(): LastChanges | undefined {
+    const text = readText(this.lastChanges);
+    return text ? (JSON.parse(text) as LastChanges) : undefined;
+  }
+
+  private putBack({ files }: LastChanges): void {
+    for (const { path: name, before } of files) {
+      const file = path.join(this.folder, name);
+      if (before === undefined) rmSync(file, { force: true });
+      else writeFileSync(file, before);
+    }
+    rmSync(this.lastChanges, { force: true });
+  }
+
+  /** The files of the installed zip, if it belongs to the scripts that are here now. */
+  private async readInstalled(): Promise<Map<string, string> | undefined> {
+    if (!existsSync(this.installed)) return undefined;
+    const zip = await readScriptZip(readFileSync(this.installed), this.projectName());
+    if (zip.version.id !== this.info.version?.id) return undefined;
+    return new Map(
+      [...zip.files].map(([name, content]) => [
+        name,
+        content.toString('utf8').replaceAll('\r\n', '\n'),
+      ]),
+    );
+  }
+
+  private compareWith(before: Map<string, string>): ChangedFile[] {
+    return listShared(this.options.project)
+      .map((name) => ({
+        path: name,
+        content: readText(path.join(this.folder, name))!,
+        base: before.get(name),
+      }))
+      .filter((file) => file.content !== file.base);
+  }
+
+  /** The latest commit that colleagues can have too. Newer work counts as a change. */
+  private async sharedCommit(): Promise<string> {
+    const [remote] = (await this.git('remote')).split('\n');
+    const names = remote ? ['HEAD', 'main', 'master'].map((name) => `${remote}/${name}`) : [];
+    for (const name of [...names, '@{upstream}']) {
+      const found = await this.git('merge-base', 'HEAD', name).catch(() => '');
+      if (found) return found;
+    }
+    return this.git('rev-parse', 'HEAD');
+  }
+
+  /** Not trimmed, because the last line end belongs to the file. */
+  private async readOld(commit: string, name: string): Promise<string> {
+    const { stdout } = await run('git', ['show', `${commit}:${name}`], {
+      cwd: this.folder,
+      maxBuffer: 50 * 1024 * 1024,
+      windowsHide: true,
+    });
+    return stdout.replaceAll('\r\n', '\n');
+  }
+
+  /** A copy to try changes in. It borrows the packages. */
+  private copyProject(): void {
+    const left =
+      /^(node_modules|\.git|\.auth|reports|test-results|test-summary|allure-.*|.*-report)$/;
+    cpSync(this.folder, this.staged, {
+      recursive: true,
+      filter: (source) => {
+        const [first] = path.relative(this.folder, source).split(path.sep);
+        return !first || !left.test(first);
+      },
+    });
+    const packages = path.join(this.folder, 'node_modules');
+    symlinkSync(packages, path.join(this.staged, 'node_modules'), 'junction');
   }
 
   /** Waits for an update in progress, because stopping halfway is not safe. */

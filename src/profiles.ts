@@ -1,13 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { TestCase } from './catalogue.ts';
-import { cleanApp, cleanGames } from './details.ts';
+import { launchTypes } from './area.ts';
+import { cleanApp, cleanGames, type AppsByLaunch } from './details.ts';
 import type { Project } from './project.ts';
 import { redact } from './redact.ts';
 import type { SavedResult } from './result-store.ts';
-import type { Status } from './results.ts';
+import { keyOf, type Status } from './results.ts';
 import { readZipFiles } from './script-zip.ts';
 import { UserError, type SavedSuite } from './suites.ts';
+import { fullUrls } from './settings-rules.ts';
 import type { SuiteContent } from './suite-file.ts';
 
 const summaryFile = 'test-summary.json';
@@ -32,6 +34,11 @@ export function saveProfile(
 ): { name: string; exists: boolean } {
   if (!existsSync(path.join(project.folder, '.git'))) {
     throw new UserError('Only a PC that gets its scripts from Git can save a profile.');
+  }
+  if (fullUrls.some((name) => suite.settings[name])) {
+    throw new UserError(
+      'This suite has a full game URL, which holds a session and must not be shared. Clear it in Settings first.',
+    );
   }
   const name = profileName(suite.name);
   // The pipeline has no screen to show a browser on.
@@ -106,20 +113,24 @@ export async function readPipelineResult(
     const status = Object.hasOwn(outcomes, String(test?.outcome))
       ? outcomes[String(test.outcome)]
       : undefined;
+    const language = /^[a-z]{2}(-[A-Za-z]{2,4})+$/.exec(String(test?.language))?.[0];
+    const key = keyOf({ id, language });
     const valid =
       /^[A-Z]+_\d{3,9}$/.test(id) &&
-      !seen.has(id) &&
+      !seen.has(key) &&
       status &&
       isText(test.title, 500) &&
       isText(test.file, 300) &&
       isTime(test.seconds);
     if (!valid) throw damaged;
-    seen.add(id);
+    seen.add(key);
     counts[status!]++;
     return {
       id,
+      language,
       title: String(test.title),
       area: cases.get(id)?.area ?? String(test.file),
+      launch: launchTypes.find((type) => type === test.launch),
       status: status!,
       seconds: test.seconds as number,
       error: isText(test.error, 100_000) ? redact(String(test.error)) : undefined,
@@ -134,6 +145,12 @@ export async function readPipelineResult(
       return false;
     }
   });
+  const apps: AppsByLaunch = {};
+  for (const type of launchTypes) {
+    // Older summaries have one app, which was always a lobby.
+    const app = cleanApp(data.apps?.[type] ?? (type === 'multi' ? data.app : undefined));
+    if (app) apps[type] = app;
+  }
   return {
     suite,
     result: {
@@ -145,7 +162,7 @@ export async function readPipelineResult(
       errors: [],
       environment: data.environment,
       settings: suite?.settings ?? {},
-      app: cleanApp(data.app),
+      apps,
       games: cleanGames(data.games),
       source: 'GitHub Actions',
     },

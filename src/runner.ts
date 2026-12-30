@@ -9,7 +9,7 @@ import { newDetails } from './result-store.ts';
 import type { RunEvent } from './reporter.ts';
 import { summarise, type RunResult } from './results.ts';
 import { buildEnv, runOptions } from './settings.ts';
-import type { Settings } from './settings-rules.ts';
+import { languagesOf, type Settings } from './settings-rules.ts';
 
 export interface RunRequest {
   project: Project;
@@ -45,13 +45,13 @@ export async function runTests(request: RunRequest): Promise<RunResult> {
     mkdirSync(detailsFolder);
 
     // Playwright silently skips a listed test that it cannot find, so ask it first.
-    const found = await listTests(project, env, listFile);
+    const found = await listTests(project, { ...env, LANGUAGES: '' }, listFile);
     requireAll(ids, new Map(found.tests.map((test) => [test.id, test])), 'Playwright cannot find');
     if (found.tests.length !== ids.length) throw new Error('Playwright found tests not selected.');
 
     const startedAt = new Date();
     const { code, output, stopped } = await start(request, options, env, listFile, eventsFile);
-    const summary = summarise(ids, readEvents(eventsFile));
+    const summary = summarise(ids, readEvents(eventsFile), languagesOf(settings));
     const complete = summary.counts['not run'] === 0;
     if (!stopped && !complete && !summary.errors.length) {
       summary.errors.push(redact(output).trim() || `Playwright stopped with code ${code}.`);

@@ -14,10 +14,17 @@ const project: Project = {
   exclude: ['framework/'],
   defaultEnvironment: 'qa',
   environments: ['qa'],
+  languages: [
+    { code: 'es-ES', name: 'Spanish (Spain)' },
+    { code: 'el-GR', name: 'Greek' },
+  ],
   valuesScript: '',
   approvedOrigins: [],
   maxBrowsers: 2,
+  maxTabs: 3,
+  gameDomains: [],
   pipelineUrl: '',
+  share: [],
   watch: ['specs'],
 };
 const newFolder = () => mkdtempSync(path.join(tmpdir(), 'runner-'));
@@ -31,7 +38,7 @@ const run = (ids: string[], extra = {}) =>
   runTests({ project, catalogue, ids, settings: {}, dataFolder: newFolder(), ...extra });
 
 test('real Playwright output is listed, without framework tests', () => {
-  assert.equal(catalogue.tests.length, 7);
+  assert.equal(catalogue.tests.length, 8);
   assert.equal(catalogue.tests.at(-1)!.id, 'DEMO_1000');
   assert.equal(catalogue.tests[0].area, 'Sample area');
   assert.equal(catalogue.problems.length, 1);

@@ -1,4 +1,4 @@
-# VPP Test Runner UI
+# Inspired Test Runner
 
 A separate app that lists, selects and runs the Playwright tests in `VPP_PW_Automation`. That project is not changed and works without this one.
 
@@ -23,7 +23,12 @@ npm run runner -- run --ids GAME_001,GAME_006
 npm run runner -- run --suite smoke
 ```
 
-Every other option is optional: `--environment --url --player --currency --jurisdiction --symbol --browsers --retries`. Empty options use the values saved in the automation project.
+Every other option is optional: `--environment --url --player --currency --jurisdiction --symbol --languages --browsers --tabs --retries --headed`. Empty options use the values saved in the automation project.
+
+- `--languages es-ES,el-GR` runs every test once in each language.
+- `--tabs 3` runs three tests at a time as tabs of one browser.
+- `--multi-url` and `--single-url` open a full game URL instead of creating one. Put the URL in quotes. It is never saved with the results.
+- The other Single Game Launch settings are on the Settings screen, or in the `.env` file of the automation project.
 
 - One browser is used by default, and two at most. QA supports two in total, across all PCs.
 - The latest result is saved in `data/results/none.json`, and shown on the Results screen, without launch links or tokens.
@@ -57,7 +62,11 @@ Run `npx playwright install chromium` here once. `npm run check` checks types an
 | `src/run-manager.ts`      | Runs started from the screens                               |
 | `src/result-store.ts`     | Keeps the latest result of each suite                       |
 | `src/summary.ts`          | Figures and wording for results                             |
+| `src/steps.ts`            | Turns recorded steps into sentences                         |
+| `web/launch-forms.ts`     | The launch types, and the settings of each                  |
 | `src/pdf.ts`              | PDFs                                                        |
+| `src/area.ts`             | Launch type and area of each test, from its folder          |
+| `src/dev-report.ts`       | Finds suspect calls and writes the report for developers    |
 | `src/settings-rules.ts`   | Rules for settings, used by the service and the screens     |
 | `projects/vpp-values.mjs` | Reads the values saved in the automation project            |
 | `src/updater.ts`          | Updates the test scripts from Git or a zip                  |

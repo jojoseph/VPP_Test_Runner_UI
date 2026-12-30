@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { appName } from '../src/app-name.ts';
+import { launchTypes } from '../src/area.ts';
 import type { SavedResult } from '../src/result-store.ts';
 import type { AppState } from '../src/server.ts';
 import { noSuite } from '../src/results.ts';
-import { findProblem, type Settings } from '../src/settings-rules.ts';
+import { findProblem, together, type Settings } from '../src/settings-rules.ts';
 import type { SavedSuite } from '../src/suites.ts';
-import { duration, estimate } from '../src/summary.ts';
+import { estimate, fileTime } from '../src/summary.ts';
 import { downloadPdf, loadState, post, put } from './api.ts';
 import { Dialog, type Question } from './Dialog.tsx';
 import { ScriptsPanel } from './ScriptsPanel.tsx';
+import { SharePanel } from './SharePanel.tsx';
+import { RunLanguages } from './Languages.tsx';
 import { PipelinePage } from './PipelinePage.tsx';
 import { ResultsPage } from './ResultsPage.tsx';
 import { sameIds, sameSettings, type Filter } from './selection.ts';
-import { savedFor, SettingsPage } from './SettingsPage.tsx';
+import { savedFor, SettingsPage, withoutUrls } from './SettingsPage.tsx';
 import { SuitesPage } from './SuitesPage.tsx';
 import { TestsPage } from './TestsPage.tsx';
-import { plural, someOf } from './text.ts';
+import { countLaunches, plural, someOf } from './text.ts';
 
 interface Toast {
   message: string;
@@ -41,7 +45,7 @@ function readDraft(): Draft {
   return { ids: [], suiteId: '', settings: {} };
 }
 
-const startFilter: Filter = { suite: 'regression', words: '', area: '', only: '' };
+const startFilter: Filter = { suite: 'regression', words: '', area: '', launch: '', only: '' };
 
 export function App() {
   const [state, setState] = useState<AppState>();
@@ -80,6 +84,13 @@ export function App() {
     [suite, chosen, known, state],
   );
   const changed = testsChanged || settingsChanged;
+  /** Settings open with the launch type of the chosen tests, or the one shown on Tests. */
+  const startLaunch = useMemo(() => {
+    const types = new Set(
+      state?.catalogue.tests.filter((test) => chosen.has(test.id)).map((test) => test.launch),
+    );
+    return types.size === 1 ? [...types][0] : filter.launch || launchTypes[0];
+  }, [state?.catalogue, chosen, filter.launch]);
 
   // Lets the loader below see the latest values without restarting.
   const latest = useRef({ state, selected, suiteId });
@@ -252,15 +263,20 @@ export function App() {
     if (!present.length) {
       return setToast({ message: 'None of these tests are in the scripts on this PC.' });
     }
-    const browsers = using.browsers ?? 1;
+    const count = together(using);
+    const inTabs = (using.tabs ?? 1) > 1;
+    const launches = state!.catalogue.tests
+      .filter((test) => present.includes(test.id))
+      .map((test) => test.launch);
+    const usesLobbyUrl = !!using.multiGameUrl && launches.filter((it) => it === 'multi').length > 1;
     const environment = using.environment ?? savedFor(state!, using).environment;
     let runSettings = using;
     /** For this run only. An entered URL belongs to the environment it was entered for. */
     const chooseEnvironment = (name: string) => {
-      const { launcherUrl: _url, ...rest } = using;
-      const { headed } = runSettings;
+      const rest = withoutUrls(using);
+      const { headed, languages } = runSettings;
       runSettings = name === environment ? { ...using } : { ...rest, environment: name };
-      runSettings.headed = headed;
+      Object.assign(runSettings, { headed, languages });
     };
     setQuestion({
       title: `Run ${plural(present.length)}?`,
@@ -289,15 +305,26 @@ export function App() {
             />{' '}
             Show the browser while the tests run
           </label>
-          {using.launcherUrl && (
-            <p>
-              Uses the launcher URL from the settings, unless you choose another environment here.
+          <p>{countLaunches(launches)}</p>
+          {(using.launcherUrl || using.walletUrl || using.multiGameUrl || using.singleGameUrl) && (
+            <p>Uses the URLs from the settings, unless you choose another environment here.</p>
+          )}
+          {usesLobbyUrl && (
+            <p className="err">
+              A full Multi Game URL usually works once, so only the first Multi Game test can use
+              it.
             </p>
           )}
-          <p>
-            With {browsers === 1 ? '1 browser' : `${browsers} browsers`}, this takes about{' '}
-            {duration(estimate(present, timings, browsers))}.
-          </p>
+          <RunLanguages
+            languages={limits.languages}
+            start={using.languages}
+            tests={present.length}
+            seconds={estimate(present, timings, count)}
+            how={inTabs ? `${count} tabs in 1 browser` : plural(count, 'browser')}
+            onChange={(languages) => {
+              runSettings = { ...runSettings, languages };
+            }}
+          />
           <p>
             QA supports {limits.maxBrowsers} browsers in total, so check that no one else is running
             too many tests.
@@ -323,14 +350,19 @@ export function App() {
 
   function selectFailed(result: SavedResult) {
     const select = () => {
-      const failed = result.tests.filter((test) => test.status === 'failed').map(({ id }) => id);
+      const tests = result.tests.filter((test) => test.status === 'failed');
+      const failed = [...new Set(tests.map(({ id }) => id))];
+      // Only the languages with a failure are run again.
+      const languages = [...new Set(tests.flatMap(({ language }) => language ?? []))].join(',');
       setSuiteId('');
       setSuiteSettings(undefined);
       setSelected(new Set(failed));
-      setOwnSettings(result.settings);
+      setOwnSettings(languages ? { ...result.settings, languages } : result.settings);
       setFilter({ ...startFilter, only: 'selected' });
       location.hash = 'tests';
-      setToast({ message: `${plural(failed.length)} selected, with the settings of that run` });
+      setToast({
+        message: `${plural(failed.length)} selected, with the settings of that run${result.fullUrl ? '. Enter the full game URL again' : ''}`,
+      });
     };
     // Nothing is lost when the selection is the one that was just run.
     const sameRun =
@@ -358,7 +390,7 @@ export function App() {
   return (
     <>
       <header>
-        <h1>Test Runner</h1>
+        <h1>{appName}</h1>
         <nav aria-label="Main">
           {[
             ['tests', 'Tests'],
@@ -390,7 +422,14 @@ export function App() {
             suiteName={suite?.name}
             changed={settingsChanged}
             onSave={() => void saveChanges()}
+            start={startLaunch}
           >
+            <SharePanel
+              state={state}
+              ask={setQuestion}
+              tell={(message) => setToast({ message })}
+              reload={load}
+            />
             <ScriptsPanel
               state={state}
               ask={setQuestion}
@@ -421,6 +460,7 @@ export function App() {
         ) : now === 'suites' ? (
           <SuitesPage
             suites={state.suites}
+            tests={state.catalogue.tests}
             known={known}
             loading={!known.size}
             ask={setQuestion}
@@ -448,10 +488,14 @@ export function App() {
             running={!!state.run || !!state.update.step}
             onRun={() => askToRun([...chosen], settings, suite, changed)}
             onPdf={() =>
-              void savePdf('tests/pdf', 'Test cases', {
-                ids: [...chosen],
-                name: suite?.name ?? 'Selected tests',
-              })
+              void savePdf(
+                'tests/pdf',
+                `${suite?.name ?? appName} test cases ${fileTime(new Date().toISOString())}`,
+                {
+                  ids: [...chosen],
+                  name: suite?.name ?? 'Selected tests',
+                },
+              )
             }
             onSaveNew={saveAsNew}
             onCloseSuite={closeSuite}

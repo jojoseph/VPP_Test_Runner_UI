@@ -1,12 +1,13 @@
 // Takes the pictures for tutorialUI.md in the AutomatioFW folder. Run "npm run pictures".
 // Uses the real test names, but sample settings and results. It never contacts QA.
 import { chromium } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { listTests } from '../src/catalogue.ts';
+import type { TestDetails } from '../src/details.ts';
 import { loadProject } from '../src/project.ts';
-import { ResultStore } from '../src/result-store.ts';
-import { summarise } from '../src/results.ts';
+import { newDetails, ResultStore } from '../src/result-store.ts';
+import { keyOf, summarise } from '../src/results.ts';
 import type { RunEvent } from '../src/reporter.ts';
 import { readSavedValues } from '../src/saved-values.ts';
 import { buildEnv } from '../src/settings.ts';
@@ -22,50 +23,115 @@ const ids = catalogue.tests.map((test) => test.id);
 
 const dataFolder = newFolder();
 const project = copyProject();
+project.languages = vpp.languages;
 git(project.folder, 'init', '-q', '-b', 'main');
 git(project.folder, 'add', '.');
 git(project.folder, 'commit', '-qm', 'sample');
 const suites = new SuiteStore(project, dataFolder);
-const daily = suites.add({ name: 'Daily launch check', ids, settings: { retries: 1 } });
+const daily = suites.add({
+  name: 'Daily launch check',
+  ids,
+  settings: { retries: 1, languages: 'en-GB,es-ES' },
+});
 suites.add({ name: 'Quick check', ids: ids.slice(0, 2), settings: {} });
 
-const outcomes = { 1: 'unexpected', 7: 'flaky', 11: 'skipped' } as const;
-const events = ids.map((id, index): RunEvent => {
-  const outcome = outcomes[index as keyof typeof outcomes] ?? 'expected';
+const languages = ['en-GB', 'es-ES'];
+const broken = 'API_014';
+const brokenKey = `${broken}@es-ES`;
+const outcomes: Record<string, 'unexpected' | 'flaky' | 'skipped'> = {
+  [brokenKey]: 'unexpected',
+  'GAME_008@en-GB': 'flaky',
+  'GAME_012@es-ES': 'skipped',
+};
+const inEach = languages.flatMap((language) => ids.map((id) => ({ id, language })));
+const events = inEach.map(({ id, language }): RunEvent => {
+  const outcome = outcomes[keyOf({ id, language })] ?? 'expected';
   const error =
     outcome === 'unexpected'
-      ? "Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('heading', { name: 'An Error has occurred' })\nTimeout: 60000ms"
+      ? 'Error: Calls were sent with empty or undefined values\n\nBet history: The parameter "playerUid" is undefined'
       : undefined;
-  return { type: 'test', id, outcome, interrupted: false, seconds: 20, error };
+  return { type: 'test', id, language, outcome, interrupted: false, seconds: 20, error };
 });
+const details: TestDetails = {
+  steps: [
+    {
+      title: 'Create a launch link in the wallet for JoBet123 in es-ES',
+      seconds: 4,
+      failed: false,
+    },
+    { title: 'Open the game and read its configuration', seconds: 5, failed: false },
+    { title: 'Check that the balance is shown', seconds: 0.4, failed: false, level: 1 },
+    { title: 'Check: Calls were sent with empty or undefined values', seconds: 1, failed: true },
+  ],
+  notes: [],
+  calls: [
+    {
+      kind: 'HTTP',
+      name: 'Bet history',
+      about: 'Loads the bets of the player',
+      method: 'GET',
+      url: 'http://game.example/bet-history',
+      params: { playerUid: 'undefined', limit: '20' },
+      status: 400,
+      statusText: 'Bad Request',
+      response: '{"message":"Unknown player"}',
+      requestHeaders: { accept: 'application/json' },
+      responseHeaders: { 'content-type': 'application/json' },
+      ms: 84,
+      timing: { connect: 12, wait: 68, download: 4 },
+      size: 28,
+      at: 2,
+      problems: ['The server answered 400', 'The parameter "playerUid" is undefined'],
+    },
+  ],
+  console: [],
+  pages: ['http://game.example/'],
+  leftOut: 0,
+};
+mkdirSync(path.join(dataFolder, newDetails), { recursive: true });
+writeFileSync(path.join(dataFolder, newDetails, `${brokenKey}.json`), JSON.stringify(details));
 new ResultStore(dataFolder).save(
   daily.id,
   {
     state: 'finished',
     startedAt: '2026-12-29T09:00:00Z',
-    seconds: 260,
-    ...summarise(ids, events),
-    app: {
-      version: 'product-5.0.1.3',
-      launcher: 'http://launcher.example/index.html',
-      server: 'http://game.example',
-      browser: 'Chromium 150.0',
-      screen: '1366 x 768',
-      player: '123456',
-      currency: 'GBP',
-      jurisdiction: 'GB',
+    seconds: 1920,
+    ...summarise(ids, events, languages),
+    apps: {
+      multi: {
+        version: 'product-5.0.1.3',
+        launcher: 'http://launcher.example/index.html',
+        server: 'http://game.example',
+        browser: 'Chromium 150.0',
+        screen: '1366 x 768',
+        player: '123456',
+        currency: 'GBP',
+        jurisdiction: 'GB',
+      },
+      single: {
+        version: 'product-5.0.1.3',
+        launcher: 'https://wallet.example/',
+        server: 'http://game.example',
+        browser: 'Chromium 150.0',
+        screen: '1366 x 768',
+        player: 'JoBet123',
+        currency: 'USD',
+        jurisdiction: 'US',
+      },
     },
     games: (
       [
-        ['Horses', 'USA', 'running'],
-        ['Horses', 'Sprints', 'down'],
-        ['Horses', 'Flats', 'running'],
-        ['Football', 'World Cup', 'down'],
-        ['Football', 'Euro', 'blocked'],
-        ['Dogs', 'Flats', 'running'],
+        ['multi', 'Horses', 'USA', 'running', 'Canned Contents'],
+        ['multi', 'Horses', 'Sprints', 'down', undefined],
+        ['multi', 'Football', 'World Cup', 'down', undefined],
+        ['multi', 'Football', 'Euro', 'blocked', undefined],
+        ['multi', 'Dogs', 'Flats', 'running', 'Streaming'],
+        ['single', 'Soccer', '', 'running', 'Streaming'],
       ] as const
-    ).map(([game, subGame, state]) => ({
-      id: `${game} ${subGame}`,
+    ).map(([launch, game, subGame, state, video]) => ({
+      id: `${launch} ${game} ${subGame}`,
+      launch,
+      video,
       game,
       subGame,
       needed: true,
@@ -94,11 +160,25 @@ try {
   }
   await picture('1-tests');
   await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await page
+    .getByRole('dialog')
+    .getByRole('checkbox', { name: /Spanish \(Spain/ })
+    .check();
   await picture('2-run');
   await page.getByRole('button', { name: 'Cancel' }).click();
   await open('Settings', 'Settings');
+  await page.setViewportSize({ width: 1200, height: 1500 });
+  await page.getByRole('button', { name: /Single Game Launch/ }).click();
   await picture('3-settings');
-  await page.locator('aside .part').screenshot({ path: path.join(target, '6-scripts.png') });
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await page
+    .locator('aside .part')
+    .filter({ hasText: 'Work with other QAs' })
+    .screenshot({ path: path.join(target, '10-share.png') });
+  await page
+    .locator('aside .part')
+    .filter({ hasText: 'Test scripts' })
+    .screenshot({ path: path.join(target, '6-scripts.png') });
   await open('My suites', 'My suites');
   await picture('4-my-suites');
   await open('CI/CD', 'CI/CD');
@@ -109,6 +189,10 @@ try {
   await page.locator('.big').waitFor();
   await page.setViewportSize({ width: 1200, height: 1500 });
   await picture('5-results');
+  await page.locator('.failures .test > summary').click();
+  await page.locator('.reproduce').screenshot({ path: path.join(target, '9-steps.png') });
+  const report = page.getByRole('group', { name: `For developers, ${brokenKey}` });
+  await report.screenshot({ path: path.join(target, '8-developers.png') });
 } finally {
   await browser.close();
   await app.close();

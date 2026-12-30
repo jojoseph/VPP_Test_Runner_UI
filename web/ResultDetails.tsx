@@ -1,6 +1,13 @@
-import { gameStates, versionOf, type GameState, type GameStatus } from '../src/details.ts';
+import { launchNames, launchTypes, type LaunchType } from '../src/area.ts';
+import {
+  gameStates,
+  versionOf,
+  type GameState,
+  type GameStatus,
+  type VideoKind,
+} from '../src/details.ts';
 import type { SavedResult } from '../src/result-store.ts';
-import type { Status } from '../src/results.ts';
+import { appsOf, type Status } from '../src/results.ts';
 import { duration, passRate, slowest, statusOrder } from '../src/summary.ts';
 import { capital } from './text.ts';
 
@@ -40,26 +47,54 @@ export function Ring({ result }: { result: SavedResult }) {
   );
 }
 
+/** One card for each launch type in the run. */
 export function Details({ result }: { result: SavedResult }) {
-  const { app = {}, settings } = result;
+  const apps = appsOf(result);
+  const types = launchTypes.filter((type) => apps[type]);
+  return (types.length ? types : (['multi'] as const)).map((type) => (
+    <LaunchDetails key={type} result={result} type={type} named={types.length > 0} />
+  ));
+}
+
+function LaunchDetails({
+  result,
+  type,
+  named,
+}: {
+  result: SavedResult;
+  type: LaunchType;
+  named: boolean;
+}) {
+  const { settings } = result;
+  const app = appsOf(result)[type] ?? {};
   const version = versionOf(settings.appVersion, app.version);
   const player = [app.player, app.currency, app.jurisdiction].filter(Boolean).join(', ');
   const facts: [string, string | number | undefined][] = [
     ['Launcher', app.launcher ?? settings.launcherUrl],
+    [
+      'Tests at the same time',
+      (settings.tabs ?? 1) > 1 ? `${settings.tabs} tabs in 1 browser` : '',
+    ],
     ['Game server', app.server],
     ['Player', player || settings.playerId],
     ['Browser', app.browser],
     ['Window size', app.screen],
     ['Computer', app.system],
     ['Node.js', app.node],
-    ['Browsers at the same time', result.browsers ?? settings.browsers ?? 1],
+    ['Browsers at the same time', (settings.tabs ?? 1) > 1 ? 1 : (result.browsers ?? 1)],
     ['Retries', settings.retries ?? 0],
     ['Ran on', result.source ?? 'This PC'],
   ];
   return (
-    <section className="card details" aria-label="Environment and version">
+    <section className="card details" aria-label={`Environment and version, ${launchNames[type]}`}>
       <h3>Environment and version</h3>
       <div className="lead">
+        {named && (
+          <div>
+            <span className="muted">Launch</span>
+            <strong>{launchNames[type]} Launch</strong>
+          </div>
+        )}
         <div>
           <span className="muted">Environment</span>
           <strong>{result.environment.toUpperCase()}</strong>
@@ -92,6 +127,12 @@ const meanings: Record<GameState, string> = {
   missing: 'It is needed but not offered',
 };
 
+const videos: Record<VideoKind, string> = {
+  Streaming: 'The video is a live stream',
+  'Canned Contents': 'The video is a recording with a fixed length',
+  'Not found': 'No video was playing when the test looked',
+};
+
 export function Games({ games }: { games: GameStatus[] }) {
   const count = (state: GameState) => games.filter((item) => item.state === state).length;
   const shown = gameStates.filter(count);
@@ -115,28 +156,41 @@ export function Games({ games }: { games: GameStatus[] }) {
           </span>
         ))}
       </div>
+      <p className="muted">
+        Streaming is a live video. Canned Contents is a recording. Each game shows which one it
+        uses.
+      </p>
       <div className="games">
-        {[...Map.groupBy(games, (item) => item.game)].map(([game, list]) => (
-          <div key={game}>
-            <h4>{game}</h4>
-            <ul>
-              {list.map((item) => (
-                <li
-                  key={item.id}
-                  className={item.state}
-                  title={`${item.id}: ${meanings[item.state]}`}
-                >
-                  <i aria-hidden="true">{icons[item.state]}</i>
-                  <span>
-                    {item.subGame}
-                    {!item.needed && <em>Not needed</em>}
-                  </span>
-                  <small>{capital(item.state)}</small>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+        {[...Map.groupBy(games, (item) => `${item.launch ?? 'multi'} ${item.game}`)].map(
+          ([key, list]) => (
+            <div key={key}>
+              <h4>
+                {list[0].game} <small>{launchNames[list[0].launch ?? 'multi']}</small>
+              </h4>
+              <ul>
+                {list.map((item) => (
+                  <li
+                    key={item.id}
+                    className={item.state}
+                    title={`${item.id}: ${meanings[item.state]}`}
+                  >
+                    <i aria-hidden="true">{icons[item.state]}</i>
+                    <span>
+                      {item.subGame || 'No sub games'}
+                      {!item.needed && <em>Not needed</em>}
+                      {item.video && (
+                        <b className="video" title={videos[item.video]}>
+                          {item.video === 'Not found' ? 'No video found' : item.video}
+                        </b>
+                      )}
+                    </span>
+                    <small>{capital(item.state)}</small>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ),
+        )}
       </div>
     </section>
   );

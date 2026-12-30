@@ -71,19 +71,26 @@ export async function readZipFiles(content: Buffer): Promise<Map<string, Buffer>
   return files;
 }
 
+/** Whether a path stays inside the project, and works on Windows. */
+export const isSafePath = (name: string): boolean =>
+  name.length <= 200 &&
+  !name
+    .split('/')
+    .some(
+      (part) =>
+        !part ||
+        /^\.+$/.test(part) ||
+        /[. ]$/.test(part) ||
+        /[<>:"|?*\\\p{Cc}]/u.test(part) ||
+        /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(part),
+    );
+
 /** Allows only plain files that stay inside the project and belong there. */
 function checkEntry(entry: Entry): void {
-  const parts = entry.fileName.replace(/\/$/, '').split('/');
+  const name = entry.fileName.replace(/\/$/, '');
+  const parts = name.split('/');
   const isLink = ((entry.externalFileAttributes >>> 16) & 0o170000) === 0o120000;
-  const unsafe = parts.some(
-    (part) =>
-      !part ||
-      /^\.+$/.test(part) ||
-      /[. ]$/.test(part) ||
-      /[<>:"|?*\\\p{Cc}]/u.test(part) ||
-      /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(part),
-  );
-  if (isLink || unsafe || entry.fileName.length > 200) throw damaged();
+  if (isLink || !isSafePath(name)) throw damaged();
   const first = parts[0].toLowerCase();
   const last = parts.at(-1)!.toLowerCase();
   const isSecret = last.startsWith('.env') && last !== '.env.example';

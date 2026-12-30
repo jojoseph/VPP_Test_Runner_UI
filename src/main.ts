@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { appName } from './app-name.ts';
 import { listTests } from './catalogue.ts';
 import { projectBrowser } from './pdf.ts';
 import { loadProject } from './project.ts';
@@ -39,11 +40,11 @@ try {
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
     process.once(signal, () => void app.close().then(() => process.exit(0)));
   }
-  console.log(`Test Runner is open at ${address}\nPress Ctrl+C to close it.`);
+  console.log(`${appName} is open at ${address}\nPress Ctrl+C to close it.`);
   open();
 } catch (error) {
   if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
-    console.log(`Test Runner may already be running. Opening ${address}`);
+    console.log(`${appName} may already be running. Opening ${address}`);
     open();
   } else {
     console.error((error as Error).message);

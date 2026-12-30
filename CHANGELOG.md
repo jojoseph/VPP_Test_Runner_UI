@@ -4,6 +4,23 @@
 
 ### Added
 
+- **Work with other QAs** on the Settings screen. **Share my changes** puts new and changed test files, and chosen suites, in one file. **Add a colleague's changes** joins them with the scripts on this PC, tries them in a copy first, and can be undone. Works with and without Git. `share` in `projects/vpp.json` lists the folders.
+- A failed test shows **Steps to reproduce**: starting conditions, numbered steps, and the expected and actual result. **Copy steps** copies them for a bug report.
+- **Install from zip** warns if it would replace tests that were made on this PC.
+- **Expected Min Stake**, **Expected Max Stake** and **Expected Default Stake** in Settings, for the GAME RULES tests of a single game.
+- The app is called **Inspired Test Runner**: on its screens, PDFs, window and desktop shortcut. An older shortcut is renamed.
+- **Languages**, in Settings and in the Run message. Every selected test runs once in each. Results are shown by language, and the PDF has a table of them. Also `--languages` on the command line.
+- The Results screen and the summary PDF show when the run started and ended.
+- A failed test shows the numbered steps that were done, how long each took, and where and why it stopped. **Copy report** includes them.
+- **Single Game Launch** next to Multi Game Launch. The Tests screen can show either one or both. A suite can hold both, and shows how many of each it has.
+- Settings for Single Game Launch: player, currency, country, game, operator, client type and wallet URL.
+- **Full Multi Game URL** and **Full Single Game URL** open an address directly. They stay on this PC and are left out of exported suites, run profiles and results.
+- **Parallel tabs in one browser** runs up to three tests at a time in one browser.
+- Failed tests come first in Results. **For developers** shows the failed step, the calls to check first, and wrong or missing parameters. **Copy report** copies it all as text.
+- Calls show their purpose, status text, headers, timing and size. Tests list the pages they opened.
+- Games show **Streaming** or **Canned Contents**, and their launch type.
+- Command-line options `--tabs`, `--multi-url` and `--single-url`.
+
 - The Results screen describes and sums up each module. API tests have their own heading.
 - Each test shows its steps, console errors and API calls: address, parameters, request, response, time and possible problems. HTTP calls can be copied as cURL.
 - The **Bets placed** table shows the stakes and result for each sub game.
@@ -15,6 +32,11 @@
 - The Run message has an **Environment for this run** list, for selected tests and saved suites.
 
 ### Changed
+
+- Settings shows only the fields and values of the chosen launch type. Its button shows how many values were entered, and if one needs attention. New launch types are added in `web/launch-forms.ts`.
+- PDFs are named after the suite, with the date and time: `Daily check 2026-12-30 09-05.pdf`. Without a suite, the app's name is used.
+- Results are grouped as Multi Game tests, Multi Game API tests, Single Game tests and Single Game API tests. The environment and version are shown for each launch type.
+- Choosing another environment also clears the wallet URL and the full game URLs.
 
 - Results by area replaces the chart of failures by area on the Results screen. The PDF still has it.
 - The environments and approved addresses come from `environments/index.ts` in the automation project. A new environment appears while the app is open, and `projects/vpp.json` no longer lists them.

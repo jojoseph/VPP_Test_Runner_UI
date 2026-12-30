@@ -1,5 +1,7 @@
 // What was tested. The scripts attach it to tests, and it also arrives in files from GitHub Actions.
+import { launchTypes, type LaunchType } from './area.ts';
 import { redact } from './redact.ts';
+import type { ShownStep } from './steps.ts';
 
 const appFields = [
   'version',
@@ -19,16 +21,28 @@ export type AppDetails = Partial<Record<(typeof appFields)[number], string>>;
 export const gameStates = ['running', 'down', 'blocked', 'missing'] as const;
 export type GameState = (typeof gameStates)[number];
 
+export const videoKinds = ['Streaming', 'Canned Contents', 'Not found'] as const;
+/** Streaming is live. Canned Contents are recordings with a fixed length. */
+export type VideoKind = (typeof videoKinds)[number];
+
+/** What was tested, for each launch type in the run. */
+export type AppsByLaunch = Partial<Record<LaunchType, AppDetails>>;
+
 export interface GameStatus {
+  launch?: LaunchType;
   id: string;
   game: string;
+  /** Empty when the game has no sub games. */
   subGame: string;
   needed: boolean;
   state: GameState;
+  video?: VideoKind;
 }
 
 /** A bet that a test tried to place. */
 export interface BetResult {
+  launch?: LaunchType;
+  language?: string;
   game: string;
   subGame: string;
   placed: boolean;
@@ -44,32 +58,43 @@ export interface CallCount {
 
 export interface NetworkCall {
   kind: string;
+  /** What the call is for, if the scripts know it. */
+  name?: string;
+  about?: string;
   method: string;
   url: string;
   params: Record<string, string>;
   request?: string;
   status?: number;
+  statusText?: string;
   response?: string;
+  requestHeaders?: Record<string, string>;
+  responseHeaders?: Record<string, string>;
   ms?: number;
+  timing?: { connect: number; wait: number; download: number };
+  size?: number;
   at: number;
   problems: string[];
 }
 
 export interface TestDetails {
-  steps: { title: string; seconds: number; failed: boolean }[];
+  steps: ShownStep[];
   notes: string[];
   calls: NetworkCall[];
   console: string[];
+  /** Addresses that were opened. The last one is where the test ended. */
+  pages?: string[];
   leftOut: number;
 }
 
-export function cleanBets(value: unknown): BetResult[] | undefined {
+export function cleanBets(value: unknown, launch?: LaunchType): BetResult[] | undefined {
   if (!Array.isArray(value)) return undefined;
   return value.slice(0, 500).flatMap((item): BetResult[] => {
     const { game, subGame, placed, stakes, note } = Object(item) as Record<string, unknown>;
-    if (!isText(game) || !isText(subGame) || !Array.isArray(stakes)) return [];
+    if (!isText(game) || typeof subGame !== 'string' || !Array.isArray(stakes)) return [];
     const text = typeof note === 'string' ? redact(note).slice(0, 300) : '';
-    return [{ game, subGame, placed: placed === true, stakes: stakes.map(Number), note: text }];
+    const all = stakes.map(Number);
+    return [{ launch, game, subGame, placed: placed === true, stakes: all, note: text }];
   });
 }
 
@@ -86,13 +111,21 @@ export function cleanApp(value: unknown): AppDetails | undefined {
   return found.length ? Object.fromEntries(found) : undefined;
 }
 
-export function cleanGames(value: unknown): GameStatus[] | undefined {
+/** The launch type comes from the file of the test, or from a pipeline summary. */
+export function cleanGames(value: unknown, launch?: LaunchType): GameStatus[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const games = value.slice(0, 500).flatMap((item): GameStatus[] => {
-    const { id, game, subGame, needed, state } = Object(item) as Record<string, unknown>;
-    const valid = isText(id) && isText(game) && isText(subGame) && typeof needed === 'boolean';
-    if (!valid || !gameStates.includes(state as GameState)) return [];
-    return [{ id, game, subGame, needed, state: state as GameState }];
+    const source = Object(item) as Record<string, unknown>;
+    const { id, game, subGame, needed, state } = source;
+    const valid = isText(id) && isText(game) && typeof needed === 'boolean';
+    if (!valid || typeof subGame !== 'string' || subGame.length > 300) return [];
+    if (!gameStates.includes(state as GameState)) return [];
+    const status: GameStatus = { id, game, subGame, needed, state: state as GameState };
+    const type = launch ?? launchTypes.find((name) => name === source.launch);
+    if (type) status.launch = type;
+    const video = videoKinds.find((kind) => kind === source.video);
+    if (video) status.video = video;
+    return [status];
   });
   return games.length ? games : undefined;
 }

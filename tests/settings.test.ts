@@ -5,7 +5,9 @@ import path from 'node:path';
 import { test } from 'node:test';
 import type { Project } from '../src/project.ts';
 import { redact } from '../src/redact.ts';
+import { findProblem } from '../src/settings-rules.ts';
 import { buildEnv, runOptions } from '../src/settings.ts';
+import { writeSuiteFile } from '../src/suite-file.ts';
 
 function project(env = ''): Project {
   const folder = mkdtempSync(path.join(tmpdir(), 'runner-'));
@@ -16,10 +18,17 @@ function project(env = ''): Project {
     exclude: [],
     defaultEnvironment: 'qa',
     environments: ['qa', 'dev'],
+    languages: [
+      { code: 'es-ES', name: 'Spanish (Spain)' },
+      { code: 'el-GR', name: 'Greek' },
+    ],
     valuesScript: '',
     approvedOrigins: ['http://qa.example'],
     maxBrowsers: 2,
+    maxTabs: 3,
+    gameDomains: ['example'],
     pipelineUrl: '',
+    share: [],
     watch: [],
   };
 }
@@ -74,4 +83,48 @@ test('UI-AC-14: links and tokens are removed from messages', () => {
     `\u001b[31mopen http://a.b/c?launchToken=${id}\u001b[0m {"token":"abc"} ${id}`,
   );
   assert.equal(text, 'open [link removed] {"token":"[removed]"} [removed]');
+});
+
+test('UI-AC-31: a full game URL is used for one run and never shared', () => {
+  const url = 'https://new.example/?sessionid=secret';
+  assert.equal(buildEnv(project(), { singleGameUrl: url }, {}).SINGLE_GAME_URL, url);
+  // An old value on this PC is not used by accident.
+  assert.equal(buildEnv(project(`MULTI_GAME_URL=${url}`), {}, {}).MULTI_GAME_URL, '');
+  for (const wrong of ['https://example.evil.com/', 'https://notexample/', 'file:///x', 'x']) {
+    assert.throws(() => buildEnv(project(), { multiGameUrl: wrong }, {}), /must be on/, wrong);
+  }
+  const suite = { name: 'A', ids: ['A_001'], settings: { playerId: '7', singleGameUrl: url } };
+  const file = writeSuiteFile([suite]);
+  assert.doesNotMatch(file, /secret/);
+  assert.match(file, /playerId/);
+});
+
+test('UI-AC-35: tabs share one browser', () => {
+  assert.equal(buildEnv(project(), { tabs: 3 }, {}).SHARED_BROWSER, '1');
+  assert.equal(buildEnv(project(), {}, {}).SHARED_BROWSER, '');
+  assert.ok(runOptions(project(), { tabs: 3 }).includes('--workers=3'));
+  assert.throws(() => buildEnv(project(), { tabs: 4 }, {}), /between 1 and 3/);
+  assert.throws(() => buildEnv(project(), { tabs: 2, browsers: 2 }, {}), /share one browser/);
+  assert.throws(
+    () => buildEnv(project(), { tabs: 2, multiGameUrl: 'https://a.example/' }, {}),
+    /one at a time/,
+  );
+});
+
+test('UI-AC-36: only known languages are accepted, and not with a full game URL', () => {
+  const check = (settings: object) => findProblem(project(), settings);
+  assert.equal(check({ languages: 'es-ES,el-GR' }), undefined);
+  assert.equal(check({ languages: 'xx-XX' })?.field, 'languages');
+  assert.equal(check({ languages: 'es-ES,es-ES' })?.field, 'languages');
+  const url = 'https://a.example/?sessionid=x';
+  assert.equal(check({ languages: 'es-ES', singleGameUrl: url })?.field, 'languages');
+});
+
+test('UI-AC-41: expected stakes are amounts, and reach the scripts', () => {
+  const check = (settings: object) => findProblem(project(), settings);
+  assert.equal(check({ singleMinStake: '0.05', singleMaxStake: '50' }), undefined);
+  for (const wrong of ['0', '-1', 'abc', '1,5', '0.001']) {
+    assert.equal(check({ singleDefaultStake: wrong })?.field, 'singleDefaultStake', wrong);
+  }
+  assert.equal(buildEnv(project(), { singleMinStake: '0.05' }, {}).SINGLE_MIN_STAKE, '0.05');
 });

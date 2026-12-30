@@ -6,4 +6,8 @@ export default defineConfig({
   testDir: './specs',
   outputDir: '../../test-results',
   reporter: 'list',
+  // As in the automation project: every chosen language is a project of its own.
+  projects: process.env.LANGUAGES
+    ? process.env.LANGUAGES.split(',').map((name) => ({ name }))
+    : undefined,
 });

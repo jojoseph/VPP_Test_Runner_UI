@@ -5,7 +5,7 @@ import type { RunEvent } from './reporter.ts';
 import type { ResultStore } from './result-store.ts';
 import { noSuite, summarise, type Status } from './results.ts';
 import { runTests } from './runner.ts';
-import type { Settings } from './settings-rules.ts';
+import { languagesOf, type Settings } from './settings-rules.ts';
 import { UserError } from './suites.ts';
 
 export interface RunProgress {
@@ -50,8 +50,8 @@ export class RunManager {
     if (this.progress) throw new UserError('A test run is already in progress.');
     this.controller = new AbortController();
     this.error = undefined;
-    const { counts } = summarise(ids, []);
-    this.progress = { slot, state: 'starting', total: ids.length, done: 0, counts };
+    const { counts, tests } = summarise(ids, [], languagesOf(settings));
+    this.progress = { slot, state: 'starting', total: tests.length, done: 0, counts };
     this.running = this.run(catalogue, ids, settings, slot);
   }
 
@@ -89,7 +89,7 @@ export class RunManager {
           if (event.type === 'begin') this.results.remove(slot);
           if (progress.state === 'starting') progress.state = 'running';
           events.push(event);
-          progress.counts = summarise(ids, events).counts;
+          progress.counts = summarise(ids, events, languagesOf(settings)).counts;
           progress.done = progress.total - progress.counts['not run'];
           this.onProgress();
         },

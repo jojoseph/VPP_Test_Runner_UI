@@ -1,5 +1,5 @@
 @echo off
-title Test Runner
+title Inspired Test Runner
 cd /d "%~dp0"
 where node >nul 2>nul
 if not errorlevel 1 goto start

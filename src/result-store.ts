@@ -8,18 +8,21 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import type { LaunchType } from './area.ts';
 import type { TestCase } from './catalogue.ts';
 import type { TestDetails } from './details.ts';
 import type { RunResult, TestResult } from './results.ts';
-import type { Settings } from './settings-rules.ts';
+import { fullUrls, withoutFullUrls, type Settings } from './settings-rules.ts';
 
 export interface SavedResult extends RunResult {
   environment: string;
   /** Where the tests ran, if it was not this PC. */
   source?: 'GitHub Actions';
   settings: Settings;
+  /** A full game URL was used. It is not kept, because it holds a session. */
+  fullUrl?: boolean;
   /** Title and area are kept, because the scripts may change after the run. */
-  tests: (TestResult & { title: string; area: string })[];
+  tests: (TestResult & { title: string; area: string; launch?: LaunchType })[];
 }
 
 /** Folder where a run writes its details, until its result is saved. */
@@ -44,9 +47,9 @@ export class ResultStore {
     }
   }
 
-  /** Steps and API calls of one test. */
-  details(slot: string, id: string): TestDetails | undefined {
-    const file = path.join(this.detailsFolder(slot), `${id}.json`);
+  /** Steps and API calls of one test. The key names its language, if one was chosen. */
+  details(slot: string, key: string): TestDetails | undefined {
+    const file = path.join(this.detailsFolder(slot), `${key}.json`);
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
   }
 
@@ -90,10 +93,11 @@ export class ResultStore {
     this.put(slot, {
       ...result,
       environment,
-      settings,
+      settings: withoutFullUrls(settings),
+      fullUrl: fullUrls.some((name) => settings[name]) || undefined,
       tests: result.tests.map((test) => {
-        const { title, area } = cases.get(test.id)!;
-        return { ...test, title, area };
+        const { title, area, launch } = cases.get(test.id)!;
+        return { ...test, title, area, launch };
       }),
     });
     if (existsSync(details)) {

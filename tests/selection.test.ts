@@ -7,6 +7,7 @@ const make = (id: string, area: string, suites: TestCase['suites']): TestCase =>
   id,
   title: `title of ${id}`,
   area,
+  launch: area === 'Lobby' ? 'multi' : 'single',
   file: `${area}.spec.ts`,
   listLine: '',
   criteria: [],
@@ -19,7 +20,7 @@ const tests = [
   make('B_001', 'Lobby', ['regression', 'smoke']),
   make('B_002', 'Lobby', ['regression']),
 ];
-const all = { suite: 'regression', words: '', area: '', only: '' } as const;
+const all = { suite: 'regression', words: '', area: '', launch: '', only: '' } as const;
 const ids = (list: TestCase[]) => list.map((item) => item.id);
 
 test('filters work together', () => {
@@ -30,6 +31,7 @@ test('filters work together', () => {
   assert.deepEqual(find({ words: 'LOBBY 002' }), ['B_002']);
   assert.deepEqual(find({ only: 'selected', area: 'Login' }), ['A_002']);
   assert.deepEqual(find({ only: 'new' }), ['B_002']);
+  assert.deepEqual(find({ launch: 'single' }), ['A_001', 'A_002']);
 });
 
 test('a shift-click range covers only visible tests', () => {

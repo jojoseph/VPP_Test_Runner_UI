@@ -23,6 +23,7 @@ import {
   sharedProject,
 } from './helpers.ts';
 import type { Project } from '../src/project.ts';
+import { fileTime } from '../src/summary.ts';
 
 let browser: Browser;
 before(async () => (browser = await chromium.launch()));
@@ -254,12 +255,12 @@ test('UI-AC-06: a new script file is found through Playwright itself', async () 
     await withApp(
       list,
       async (page) => {
-        await expect(page.getByLabel('Select all 7 shown')).toBeVisible();
+        await expect(page.getByLabel('Select all 8 shown')).toBeVisible();
         writeFileSync(
           path.join(project.folder, 'specs/extra.spec.ts'),
           "import { test } from '@playwright/test';\ntest('EXTRA_001: added later', () => {});\n",
         );
-        await expect(page.getByLabel('Select all 8 shown')).toBeVisible();
+        await expect(page.getByLabel('Select all 9 shown')).toBeVisible();
         await expect(page.getByText('EXTRA_001')).toBeVisible();
         unlink();
       },
@@ -316,7 +317,10 @@ test('UI-AC-01, UI-AC-02, UI-AC-03: settings are optional, checked and used', as
       await expect(key(page, 'failed')).toHaveText('1 failed');
 
       await open(page, 'Settings');
-      await expect(page.getByLabel('Player ID')).toHaveAttribute('placeholder', '123456');
+      await expect(page.getByLabel('Player ID', { exact: true })).toHaveAttribute(
+        'placeholder',
+        '123456',
+      );
       await page.getByLabel('Launcher URL').fill('http://evil.com');
       await expect(page.getByText('not on an approved address')).toBeVisible();
       await open(page, 'Tests');
@@ -324,9 +328,9 @@ test('UI-AC-01, UI-AC-02, UI-AC-03: settings are optional, checked and used', as
       await expect(page.getByLabel('Launcher URL')).toHaveValue('http://evil.com');
       await page.getByLabel('Launcher URL').fill('');
 
-      await page.getByLabel('Player ID').fill('42');
+      await page.getByLabel('Player ID', { exact: true }).fill('42');
       await page.reload();
-      await expect(page.getByLabel('Player ID')).toHaveValue('42');
+      await expect(page.getByLabel('Player ID', { exact: true })).toHaveValue('42');
       await expect(page.locator('aside').getByText('Entered here')).toHaveCount(1);
       await open(page, 'Tests');
       await run(page);
@@ -344,7 +348,7 @@ test('UI-AC-23: the environment is chosen before a run, for that run only', asyn
     async (page) => {
       const environment = page.getByLabel('Environment for this run');
       await open(page, 'Settings');
-      await page.getByLabel('Player ID').fill('42');
+      await page.getByLabel('Player ID', { exact: true }).fill('42');
       await page.getByLabel('Launcher URL').fill('http://qa.example/other');
       await open(page, 'Tests');
       await pick(page, 'DEMO_006').check();
@@ -425,7 +429,9 @@ test('UI-AC-24, UI-AC-25, UI-AC-27, UI-AC-28: results show the version, environm
       await expect(modules.locator('.call pre').last()).toHaveText('Not here');
       await expect(page.getByRole('region', { name: 'Slowest tests' })).toContainText('DEMO_001');
       const saved = await (await fetch(`${address}/api/results/none`)).json();
-      assert.deepEqual(saved.app, { version: 'product-1.2', server: 'http://game.example' });
+      assert.deepEqual(saved.apps, {
+        multi: { version: 'product-1.2', server: 'http://game.example' },
+      });
       unlink();
     },
     project,
@@ -453,9 +459,11 @@ test('UI-AC-10, UI-AC-11, UI-AC-14, UI-AC-19: results are kept for each suite', 
       for (const status of ['passed', 'flaky', 'failed', 'skipped']) {
         await expect(key(page, status)).toHaveText(`1 ${status}`);
       }
+      const [suite] = JSON.parse(readFileSync(path.join(app.dataFolder, 'suites.json'), 'utf8'));
+      const { startedAt } = await (await fetch(`${app.address}/api/results/${suite.id}`)).json();
       const download = page.waitForEvent('download');
       await button(page, 'Summary PDF').click();
-      assert.equal((await download).suggestedFilename(), 'Mixed-summary.pdf');
+      assert.equal((await download).suggestedFilename(), `Mixed ${fileTime(startedAt)}.pdf`);
       assert.equal(
         readFileSync(await (await download).path())
           .subarray(0, 5)
@@ -467,7 +475,7 @@ test('UI-AC-10, UI-AC-11, UI-AC-14, UI-AC-19: results are kept for each suite', 
       await expect(page.locator('.head .key')).toHaveText(['1 passed']);
       await page.getByLabel('Results for').selectOption('Mixed');
 
-      await page.locator('td summary').click();
+      await page.locator('.failures .test > summary').click();
       await expect(page.locator('.failures').getByText('link removed').first()).toBeVisible();
       assert.doesNotMatch(await page.content(), /secret-value/);
       const folder = path.join(app.dataFolder, 'results');
@@ -480,7 +488,10 @@ test('UI-AC-10, UI-AC-11, UI-AC-14, UI-AC-19: results are kept for each suite', 
       await expect(count(page)).toHaveText('1 test selected');
       const cases = page.waitForEvent('download');
       await button(page, 'Test cases PDF').click();
-      assert.equal((await cases).suggestedFilename(), 'Test-cases.pdf');
+      assert.match(
+        (await cases).suggestedFilename(),
+        /^.+ test cases \d{4}-\d\d-\d\d \d\d-\d\d\.pdf$/,
+      );
 
       // Deleting a suite removes its results and leaves the others.
       await open(page, 'My suites');
@@ -556,7 +567,7 @@ test('UI-AC-20: scripts are updated from Git and from a zip on the Settings scre
       assert.match((await download).suggestedFilename(), /^Sample-scripts-[0-9a-f]+\.zip$/);
       await (await download).saveAs(file);
       await open(page, 'Tests');
-      await expect(page.getByLabel('Select all 8 shown')).toBeVisible();
+      await expect(page.getByLabel('Select all 9 shown')).toBeVisible();
       unlink(project.folder);
     },
     project,
@@ -570,18 +581,18 @@ test('UI-AC-20: scripts are updated from Git and from a zip on the Settings scre
     async (page) => {
       await open(page, 'Settings');
       await expect(page.getByText('Version not known')).toBeVisible();
-      await page.locator('input[type=file]').setInputFiles(file);
+      await page.getByLabel('Zip with scripts').setInputFiles(file);
       await expect(page.getByText('a colleague you know')).toBeVisible();
       await page.locator('dialog .main').click();
       await expect(page.getByText('1 new and 0 removed tests')).toBeVisible({ timeout: 15_000 });
       // The app still notices new files after the folder was replaced.
       await open(page, 'Tests');
-      await expect(page.getByLabel('Select all 8 shown')).toBeVisible();
+      await expect(page.getByLabel('Select all 9 shown')).toBeVisible();
       writeFileSync(
         path.join(colleague.folder, 'specs/more.spec.ts'),
         "import { test } from '@playwright/test';\ntest('MORE_001: added', () => {});\n",
       );
-      await expect(page.getByLabel('Select all 9 shown')).toBeVisible();
+      await expect(page.getByLabel('Select all 10 shown')).toBeVisible();
       unlink(colleague.folder);
     },
     colleague,
@@ -627,10 +638,11 @@ test('UI-AC-12: a suite is prepared for GitHub Actions, and its results come bac
       await expect.poll(() => readFileSync(saved, 'utf8').length).toBeGreaterThan(10);
 
       await page.locator('input[type=file]').setInputFiles(file);
-      await expect(page.getByText('3 tests, 1 min, GitHub Actions')).toBeVisible();
+      await expect(page.getByText(/\(1 min\)\. .*3 tests, GitHub Actions/)).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Team check! results' })).toBeVisible();
       await expect(page.locator('.big')).toHaveText('66.7%');
-      await page.locator('td summary').click();
+      await page.locator('.failures .test > summary').click();
+      await expect(page.locator('.failures pre')).toContainText('link removed');
       assert.doesNotMatch(await page.content(), /secret-value/);
 
       writeFileSync(file, '{"type":"other"}');
@@ -640,5 +652,223 @@ test('UI-AC-12: a suite is prepared for GitHub Actions, and its results come bac
       rmSync(path.join(project.folder, 'node_modules'), { force: true });
     },
     project,
+  );
+});
+
+test('UI-AC-30, UI-AC-32, UI-AC-33, UI-AC-34: both launch types run together, with help for developers', async () => {
+  const { project, list, unlink } = runnableProject();
+  await withApp(
+    list,
+    async (page) => {
+      const launches = page.getByRole('group', { name: 'How the game is launched' });
+      await launches.getByRole('button', { name: /Single Game Launch/ }).click();
+      await expect(pick(page, 'DEMO_001')).toHaveCount(0);
+      await pick(page, 'DEMO_007').check();
+      await launches.getByRole('button', { name: /Multi Game Launch/ }).click();
+      await expect(pick(page, 'DEMO_007')).toHaveCount(0);
+      await pick(page, 'DEMO_001').check();
+      await save(page, 'Both');
+      await open(page, 'My suites');
+      await expect(page.getByRole('article')).toContainText('1 Multi Game, 1 Single Game');
+      await run(page);
+
+      const details = page.getByRole('region', { name: 'Environment and version' });
+      await expect(details).toHaveCount(2);
+      await expect(details.first()).toContainText('product-1.2');
+      await expect(details.last()).toContainText('single-3.4');
+      const games = page.getByRole('region', { name: 'Games and sub games' });
+      await expect(games).toContainText('Flats');
+      await expect(games).toContainText('Streaming');
+      await expect(games).toContainText('Canned Contents');
+      await expect(page.getByRole('region', { name: 'Multi Game tests' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Single Game API tests' })).toBeVisible();
+
+      const failed = page.getByRole('region', { name: 'Failed tests' });
+      await failed.getByText('DEMO_007').click();
+      const help = failed.getByRole('group', { name: 'For developers, DEMO_007' });
+      await expect(help).toContainText('Expected "JoBet123", but found "undefined"');
+      await expect(help.locator('.call')).toContainText('Bet history');
+      await expect(help.locator('.call')).toContainText('500 Server Error');
+      await expect(help.locator('tr.err')).toContainText('playerUid');
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await help.getByRole('button', { name: 'Copy report' }).click();
+      await expect(help.getByRole('button', { name: 'Copied' })).toBeVisible();
+      const text = await page.evaluate(() => navigator.clipboard.readText());
+      assert.match(text, /CALLS TO CHECK FIRST[^]*Unknown player[^]*player is undefined/);
+      unlink();
+    },
+    project,
+  );
+});
+
+test('UI-AC-31, UI-AC-35: a full game URL and tabs are checked before a run', async () => {
+  await withApp(
+    async () => sampleCatalogue(2),
+    async (page) => {
+      await open(page, 'Settings');
+      await page.getByRole('button', { name: /Single Game Launch/ }).click();
+      const url = page.getByLabel('Full Single Game URL');
+      await url.fill('https://evil.com/?sessionid=secret');
+      await expect(page.getByText('The game URL must be on')).toBeVisible();
+      await url.fill('https://new.example/?sessionid=secret');
+      await expect(page.getByText('The game URL must be on')).toHaveCount(0);
+      await expect(page.locator('aside')).not.toContainText('secret');
+      await page.getByLabel('Parallel tabs in one browser').selectOption('3');
+      await expect(page.getByText('tests must run one at a time')).toBeVisible();
+      await url.fill('');
+      await expect(page.getByText('tests must run one at a time')).toHaveCount(0);
+    },
+  );
+});
+
+test('UI-AC-36, UI-AC-37, UI-AC-38: tests run in each language, and show their steps and dates', async () => {
+  const { project, list, unlink } = runnableProject();
+  await withApp(
+    list,
+    async (page, { address }) => {
+      await expect(page).toHaveTitle('Inspired Test Runner');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inspired Test Runner');
+      await pick(page, 'DEMO_001').check();
+      await pick(page, 'DEMO_007').check();
+      await open(page, 'Settings');
+      await page.getByRole('checkbox', { name: /Spanish/ }).check();
+      await expect(page.locator('aside')).toContainText('es-ES');
+      await open(page, 'Tests');
+      await button(page, 'Run').click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByRole('checkbox', { name: /Spanish/ })).toBeChecked();
+      await dialog.getByRole('checkbox', { name: /Greek/ }).check();
+      await expect(dialog).toContainText('2 tests in 2 languages is 4 tests');
+      await dialog.getByRole('button', { name: 'Run', exact: true }).click();
+
+      const languages = page.getByRole('region', { name: 'Results by language' });
+      await expect(languages.locator('tbody tr')).toHaveText([/Spanish.*1.*1/, /Greek.*1.*1/], {
+        timeout: 40_000,
+      });
+      await expect(page.getByText(/Run started \d+ \w+ \d{4}.*ended/)).toBeVisible();
+      const failed = page.getByRole('region', { name: 'Failed tests' });
+      await expect(failed.locator('.test')).toHaveCount(2);
+      await languages.getByRole('button', { name: 'Greek' }).click();
+      await expect(failed.locator('.test')).toHaveCount(1);
+      await failed.getByText('DEMO_007').click();
+      await expect(failed.locator('.steps li')).toHaveText([
+        /1\. Open the launch link.*Done/,
+        /2\. Read the player.*Failed/,
+        /Check that the value is "JoBet123".*The test stopped here\..*Failed/,
+      ]);
+      const report = failed.getByRole('group', { name: /Steps to reproduce/ });
+      await expect(report).toContainText('LanguageGreek');
+      await expect(report).toContainText('Actual result');
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await report.getByRole('button', { name: 'Copy steps' }).click();
+      await expect(report.getByRole('button', { name: 'Copied' })).toBeVisible();
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      assert.match(copied, /STEPS TO REPRODUCE\r?\n1\. Open the launch link/);
+      const saved = await (await fetch(`${address}/api/results/none`)).json();
+      assert.deepEqual(saved.counts, { passed: 2, failed: 2, flaky: 0, skipped: 0, 'not run': 0 });
+
+      // Runs again only what failed, in the languages where it failed.
+      await button(page, 'Select failed tests').click();
+      await expect(page.getByText('1 test selected, with')).toBeVisible();
+      unlink();
+    },
+    project,
+  );
+});
+
+test('UI-AC-40, UI-AC-41: Settings shows only the chosen launch type', async () => {
+  await withApp(
+    async () => sampleCatalogue(5),
+    async (page) => {
+      await open(page, 'Settings');
+      const choose = (name: string) =>
+        page
+          .getByRole('group', { name: 'Launch type to set up' })
+          .getByRole('button', { name: new RegExp(name) });
+      const aside = page.locator('aside');
+      await expect(choose('Multi Game Launch')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByLabel('Launcher URL')).toBeVisible();
+      await expect(page.getByLabel('Wallet URL')).toBeHidden();
+      await expect(aside).not.toContainText('Wallet URL');
+      await page.getByLabel('Player ID', { exact: true }).fill('42');
+
+      await choose('Single Game Launch').click();
+      await expect(page.getByLabel('Launcher URL')).toBeHidden();
+      await expect(page.getByLabel('Wallet URL')).toBeVisible();
+      await expect(aside).not.toContainText('Launcher URL');
+      // Values of the other launch type are kept, and its button says so.
+      await expect(choose('Multi Game Launch')).toContainText('1 entered here');
+      const stake = page.getByLabel('Expected Min Stake');
+      await expect(stake).toHaveAttribute('placeholder', '0.01');
+      await stake.fill('abc');
+      await expect(page.getByText('Enter an amount above 0')).toBeVisible();
+
+      // A wrong value stays noticeable while the other launch type is shown.
+      await choose('Multi Game Launch').click();
+      await expect(page.getByLabel('Player ID', { exact: true })).toHaveValue('42');
+      await expect(choose('Single Game Launch')).toContainText('A value needs your attention');
+      await choose('Single Game Launch').click();
+      await stake.fill('0.05');
+      await expect(aside).toContainText('0.05');
+      await expect(choose('Single Game Launch')).toContainText('1 entered here');
+    },
+  );
+});
+
+test('UI-AC-43, UI-AC-44: a QA shares tests and suites, and a colleague adds them', async () => {
+  const [sender, receiver] = [sharedProject(), sharedProject()];
+  const list = (target: Project) => listTests(target, { ...process.env, TEST_ENV: 'qa' });
+  const unlink = (folder: string) => rmSync(path.join(folder, 'node_modules'), { force: true });
+  const code =
+    "import { test } from '@playwright/test';\ntest('SHARE_001: made here', () => {});\n";
+  writeFileSync(path.join(sender.project.folder, 'specs/share.spec.ts'), code);
+  const file = path.join(newFolder(), 'changes.json');
+  await withApp(
+    list,
+    async (page) => {
+      await pick(page, 'SHARE_001').check();
+      await button(page, 'Save as suite').click();
+      await page.locator('#suite-name').fill('Shared suite');
+      await page.locator('dialog .main').click();
+      await expect(page.locator('dialog')).toBeHidden();
+      await open(page, 'Settings');
+      await button(page, 'Share my changes').click();
+      const dialog = page.getByRole('dialog');
+      await expect(
+        dialog.getByRole('checkbox', { name: /share\.spec\.ts.*SHARE_001/ }),
+      ).toBeChecked();
+      await dialog.getByRole('checkbox', { name: 'Shared suite' }).check();
+      const download = page.waitForEvent('download');
+      await dialog.locator('.main').click();
+      assert.match((await download).suggestedFilename(), /^test-changes-\d{4}-.*\.json$/);
+      await (await download).saveAs(file);
+      unlink(sender.project.folder);
+    },
+    sender.project,
+  );
+  await withApp(
+    list,
+    async (page) => {
+      await open(page, 'Settings');
+      await page.getByLabel('File with changes').setInputFiles(file);
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText('New: specs/share.spec.ts');
+      await expect(dialog).toContainText('Suites: Shared suite');
+      await dialog.locator('.main').click();
+      await expect(
+        page.getByText(/New tests: SHARE_001\..*Added suites: Shared suite/),
+      ).toBeVisible({
+        timeout: 20_000,
+      });
+      await open(page, 'Tests');
+      await expect(pick(page, 'SHARE_001')).toBeVisible();
+      await open(page, 'Settings');
+      await button(page, 'Undo added changes').click();
+      await page.locator('dialog .main').click();
+      await expect(page.getByText(/added changes were undone/)).toBeVisible({ timeout: 20_000 });
+      await expect(button(page, 'Undo added changes')).toBeHidden();
+      unlink(receiver.project.folder);
+    },
+    receiver.project,
   );
 });

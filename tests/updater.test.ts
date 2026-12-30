@@ -106,7 +106,7 @@ test('UI-AC-21: packages are replaced only when the new ones are ready', async (
   });
   assert.match(failed.message, /No internet. Your scripts were not changed/);
   assert.equal(head(project.folder), before);
-  assert.equal((await idsIn(project)).length, 7);
+  assert.equal((await idsIn(project)).length, 8);
 
   let installed = 0;
   const result = await getLatest(project, async (folder) => {
@@ -115,7 +115,7 @@ test('UI-AC-21: packages are replaced only when the new ones are ready', async (
   });
   assert.equal(result.ok, true, result.message);
   assert.equal(installed, 1);
-  assert.equal((await idsIn(project)).length, 7);
+  assert.equal((await idsIn(project)).length, 8);
 });
 
 test('UI-AC-20: a zip from one PC installs on another', async () => {

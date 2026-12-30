@@ -1,4 +1,5 @@
 // Selection rules, kept apart from the screens so they can be tested alone.
+import type { LaunchType } from '../src/area.ts';
 import type { SuiteName, TestCase } from '../src/catalogue.ts';
 import type { Settings } from '../src/settings-rules.ts';
 
@@ -6,6 +7,8 @@ export interface Filter {
   suite: SuiteName;
   words: string;
   area: string;
+  /** Empty shows both launch types. */
+  launch: '' | LaunchType;
   only: '' | 'selected' | 'new';
 }
 
@@ -23,6 +26,7 @@ export function filterTests(
   return tests.filter(
     (test) =>
       test.suites.includes(filter.suite) &&
+      (!filter.launch || test.launch === filter.launch) &&
       (!filter.area || test.area === filter.area) &&
       (filter.only !== 'selected' || selected.has(test.id)) &&
       (filter.only !== 'new' || newIds.has(test.id)) &&

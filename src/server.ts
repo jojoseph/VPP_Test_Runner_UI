@@ -10,11 +10,20 @@ import { readPipelineResult, saveProfile } from './profiles.ts';
 import type { Project } from './project.ts';
 import { Reports } from './reports.ts';
 import { ResultStore, type SavedResult } from './result-store.ts';
-import { noSuite } from './results.ts';
+import { keyOf, noSuite } from './results.ts';
 import { RunManager, type RunProgress } from './run-manager.ts';
 import type { SavedValues } from './saved-values.ts';
 import type { SettingLimits } from './settings-rules.ts';
 import type { ScriptVersion } from './script-zip.ts';
+import {
+  changesFileType,
+  planChanges,
+  readChangesFile,
+  refuseSecrets,
+  type ChangesFile,
+  type FileState,
+} from './changes.ts';
+import { suiteFileType, writeSuiteFile } from './suite-file.ts';
 import { Updater, type ScriptInfo, type UpdateState } from './updater.ts';
 import { checkSuite, readSuiteFile, SuiteStore, UserError, type SavedSuite } from './suites.ts';
 
@@ -38,6 +47,8 @@ export interface AppState {
   timings: Record<string, number>;
   scripts: ScriptInfo;
   update: UpdateState;
+  /** When changes of a colleague were added, if they can be undone. */
+  canUndo?: string;
   pipelineUrl: string;
 }
 
@@ -50,6 +61,20 @@ export interface SavedProfile {
 export interface ZipCheck {
   version: ScriptVersion;
   older: boolean;
+}
+
+/** What this PC can share. */
+export interface MyChanges {
+  files: { path: string; isNew: boolean; tests: string[] }[];
+  deleted: string[];
+}
+
+/** What a colleague's changes would do here. */
+export interface ChangesCheck {
+  created: string;
+  files: { path: string; state: FileState }[];
+  suites: string[];
+  suiteClashes: string[];
 }
 
 export interface ImportCheck {
@@ -148,8 +173,11 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
       suites: suites.all(),
       limits: {
         environments: project.environments,
+        languages: project.languages,
         approvedOrigins: project.approvedOrigins,
         maxBrowsers: project.maxBrowsers,
+        maxTabs: project.maxTabs,
+        gameDomains: project.gameDomains,
       },
       savedValues,
       run: runs.progress,
@@ -158,6 +186,7 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
       timings: results.timings(),
       scripts: updater.info,
       update: updater.state,
+      canUndo: updater.canUndo,
       pipelineUrl: project.pipelineUrl,
     };
   });
@@ -245,7 +274,7 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
     '/api/results/:slot/tests/:id',
     (request, reply) => {
       const { slot, id } = request.params;
-      const known = readResult(slot).result.tests.some((test) => test.id === id);
+      const known = readResult(slot).result.tests.some((test) => keyOf(test) === id);
       const details = known && results.details(slot, id);
       if (!details) throw new UserError('This test has no saved details. Run it again.');
       return reply.header('Cache-Control', 'no-store').send(details);
@@ -253,7 +282,10 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
   );
   app.post<{ Params: { slot: string } }>('/api/results/:slot/pdf', async (request, reply) => {
     const { name, result } = readResult(request.params.slot);
-    const pdf = await makePdf(options.browser(), summaryHtml(project.name, name, result));
+    const pdf = await makePdf(
+      options.browser(),
+      summaryHtml(project.name, name, result, project.languages),
+    );
     return reply.type('application/pdf').send(pdf);
   });
   app.post<{ Body: { ids?: unknown; name?: unknown } }>(
@@ -314,6 +346,79 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
   app.post('/api/scripts/install-zip', zipUpload, async (request) => {
     requireNoRun();
     await updater.updateFromZip(readZip(request.body));
+    return {};
+  });
+
+  app.post('/api/changes/list', async (): Promise<MyChanges> => {
+    const { files, deleted } = await updater.readChanges();
+    const { tests } = live.current;
+    return {
+      files: files.map((file) => ({
+        path: file.path,
+        isNew: file.base === undefined,
+        tests: tests.filter((test) => file.path.endsWith(`/${test.file}`)).map((test) => test.id),
+      })),
+      deleted,
+    };
+  });
+  type ShareBody = { paths?: unknown; suiteIds?: unknown };
+  app.post<{ Body: ShareBody }>('/api/changes/create', async (request): Promise<ChangesFile> => {
+    const list = (value: unknown) => new Set(Array.isArray(value) ? value.map(String) : []);
+    const [paths, suiteIds] = [list(request.body?.paths), list(request.body?.suiteIds)];
+    const files = (await updater.readChanges()).files.filter((file) => paths.has(file.path));
+    const chosen = suites.all().filter((suite) => suiteIds.has(suite.id));
+    if (!files.length && !chosen.length) throw new UserError('Tick at least one file or suite.');
+    refuseSecrets(files);
+    return {
+      type: changesFileType,
+      version: 1,
+      project: updater.projectId(),
+      created: new Date().toISOString(),
+      files,
+      suites: JSON.parse(writeSuiteFile(chosen)).suites,
+    };
+  });
+  type AddBody = { text?: unknown; clash?: unknown; suiteClash?: unknown };
+  const largeText = { bodyLimit: 50 * 1024 * 1024 };
+  const readShared = (body?: AddBody) =>
+    readChangesFile(project, updater.projectId(), String(body?.text));
+  app.post<{ Body: AddBody }>(
+    '/api/changes/check',
+    largeText,
+    async (request): Promise<ChangesCheck> => {
+      const changes = readShared(request.body);
+      const plan = await planChanges(project.folder, changes.files);
+      const names = changes.suites.map((suite) => String(suite?.name));
+      return {
+        created: changes.created,
+        files: plan.map(({ path, state }) => ({ path, state })),
+        suites: names,
+        suiteClashes: names.filter((name) => suites.named(name)),
+      };
+    },
+  );
+  app.post<{ Body: AddBody }>('/api/changes/add', largeText, (request) => {
+    requireNoRun();
+    const changes = readShared(request.body);
+    const { clash, suiteClash } = request.body;
+    // The suites are read last, because they can use languages that come with the files.
+    const addSuites = () => {
+      if (!changes.suites.length) return '';
+      try {
+        const file = { type: suiteFileType, version: 1, suites: changes.suites };
+        const contents = readSuiteFile(project, JSON.stringify(file));
+        suites.import(contents, suiteClash === 'replace' ? 'replace' : 'both');
+        return `Added suites: ${contents.map((suite) => suite.name).join(', ')}.`;
+      } catch (error) {
+        return `The suites were not added. ${(error as Error).message}`;
+      }
+    };
+    updater.addChanges(changes, clash === 'theirs' ? 'theirs' : 'mine', addSuites);
+    return {};
+  });
+  app.post('/api/changes/undo', () => {
+    requireNoRun();
+    updater.undoChanges();
     return {};
   });
 

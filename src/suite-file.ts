@@ -1,5 +1,5 @@
 // The file that QAs send to each other. Used by both the service and the screens.
-import type { Settings } from './settings-rules.ts';
+import { withoutFullUrls, type Settings } from './settings-rules.ts';
 
 export interface SuiteContent {
   name: string;
@@ -10,6 +10,10 @@ export interface SuiteContent {
 export const suiteFileType = 'test-runner-suites';
 
 export function writeSuiteFile(suites: SuiteContent[]): string {
-  const content = suites.map(({ name, ids, settings }) => ({ name, tests: { ids }, settings }));
+  const content = suites.map(({ name, ids, settings }) => ({
+    name,
+    tests: { ids },
+    settings: withoutFullUrls(settings),
+  }));
   return JSON.stringify({ type: suiteFileType, version: 1, suites: content }, null, 2);
 }

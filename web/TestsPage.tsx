@@ -1,5 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useMemo, useRef, useState } from 'react';
+import { launchChoices } from './launch-forms.ts';
 import type { SuiteName } from '../src/catalogue.ts';
 import type { AppState } from '../src/server.ts';
 import type { SavedSuite } from '../src/suites.ts';
@@ -11,12 +12,17 @@ import {
   setSelected,
   type Filter,
 } from './selection.ts';
-import { capital, plural } from './text.ts';
+import { capital, countLaunches, plural } from './text.ts';
 
 const builtIn: [SuiteName, string][] = [
   ['regression', 'Every test'],
   ['sanity', 'One check for each requirement'],
   ['smoke', 'The essential journeys'],
+];
+
+const launches: [Filter['launch'], string, string][] = [
+  ['', 'All tests', 'Every way to launch'],
+  ...launchChoices.map(({ type, name, about }): (typeof launches)[number] => [type, name, about]),
 ];
 
 interface Props {
@@ -39,7 +45,15 @@ export function TestsPage(props: Props) {
   const { state, selected, select, filter, setFilter, suite, changed } = props;
   const { tests, problems } = state.catalogue;
   const newIds = useMemo(() => new Set(state.newIds), [state.newIds]);
-  const areas = useMemo(() => [...new Set(tests.map((test) => test.area))], [tests]);
+  const offered = useMemo(
+    () => tests.filter((test) => !filter.launch || test.launch === filter.launch),
+    [tests, filter.launch],
+  );
+  const areas = useMemo(() => [...new Set(offered.map((test) => test.area))], [offered]);
+  const chosenLaunches = useMemo(
+    () => countLaunches(tests.filter((test) => selected.has(test.id)).map((test) => test.launch)),
+    [tests, selected],
+  );
 
   // Areas start open when there are few tests. A search opens every area.
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
@@ -86,9 +100,21 @@ export function TestsPage(props: Props) {
   return (
     <section id="tests">
       <h2 className="hidden">Tests</h2>
+      <div className="launches" role="group" aria-label="How the game is launched">
+        {launches.map(([type, name, about]) => (
+          <button
+            key={type}
+            aria-pressed={filter.launch === type}
+            onClick={() => change({ launch: type, area: '' })}
+          >
+            <b>{name}</b>
+            <span>{about}</span>
+          </button>
+        ))}
+      </div>
       <div className="suites">
         {builtIn.map(([name, about]) => {
-          const inSuite = tests.filter((test) => test.suites.includes(name));
+          const inSuite = offered.filter((test) => test.suites.includes(name));
           return (
             <button
               key={name}
@@ -171,7 +197,9 @@ export function TestsPage(props: Props) {
         {newIds.size > 0 && (
           <button
             className="link"
-            onClick={() => change({ suite: 'regression', words: '', area: '', only: 'new' })}
+            onClick={() =>
+              change({ suite: 'regression', words: '', area: '', launch: '', only: 'new' })
+            }
           >
             Show {newIds.size.toLocaleString('en-GB')} new
           </button>
@@ -275,6 +303,7 @@ export function TestsPage(props: Props) {
             {suite && `${suite.name}: `}
             {plural(selected.size)} selected{changed && ' (not saved)'}
           </b>
+          {selected.size > 0 && <small className="muted"> {chosenLaunches}</small>}
         </div>
         <span className="push" />
         <button disabled={!selected.size} onClick={props.onPdf}>
