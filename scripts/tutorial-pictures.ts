@@ -4,7 +4,7 @@ import { chromium } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { listTests } from '../src/catalogue.ts';
-import type { TestDetails } from '../src/details.ts';
+import type { MoneyRow, TestDetails } from '../src/details.ts';
 import { loadProject } from '../src/project.ts';
 import { newDetails, ResultStore } from '../src/result-store.ts';
 import { keyOf, pictureFile, summarise } from '../src/results.ts';
@@ -52,6 +52,32 @@ const events = inEach.map(({ id, language }): RunEvent => {
       : undefined;
   return { type: 'test', id, language, outcome, interrupted: false, seconds: 20, error };
 });
+// Three bets on one match, so that one of them wins.
+const money = (
+  [
+    ['New Zealand', '3.60', 3.6, 'Won', 3.6],
+    ['Draw', '3.00', 3, 'Lost', 0],
+    ['Canada', '2.10', 2.1, 'Lost', 0],
+  ] as const
+).map(([selection, price, payout, state, paid]): MoneyRow => ({
+  id: 'SINGLE_013',
+  game: 'Soccer',
+  event: 'New Zealand vs Canada',
+  market: 'Match Result',
+  selection,
+  price,
+  symbol: '$',
+  stake: 1,
+  payout,
+  shown: payout,
+  before: 100,
+  afterBet: 97,
+  state,
+  paid,
+  afterResult: 100.6,
+  history: 'Right',
+  problems: [],
+}));
 const details: TestDetails = {
   steps: [
     {
@@ -136,6 +162,7 @@ new ResultStore(dataFolder).save(
         jurisdiction: 'US',
       },
     },
+    money,
     games: (
       [
         ['multi', 'Horses', 'USA', 'running', 'Canned Contents'],
@@ -205,6 +232,9 @@ try {
   await page.locator('.big').waitFor();
   await page.setViewportSize({ width: 1200, height: 1500 });
   await picture('5-results');
+  await page
+    .getByRole('region', { name: 'Money of the bets' })
+    .screenshot({ path: path.join(target, '11-money.png') });
   await page.locator('.failures .test > summary').click();
   await page.setViewportSize({ width: 1200, height: 2400 });
   await page.getByRole('img', { name: /Picture of the error/ }).waitFor();

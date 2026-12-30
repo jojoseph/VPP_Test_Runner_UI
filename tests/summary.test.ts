@@ -3,10 +3,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { cleanMoney } from '../src/details.ts';
+import { moneyNotes, moneyTotals } from '../src/money.ts';
 import { summaryHtml } from '../src/pdf.ts';
 import type { Project } from '../src/project.ts';
 import type { SavedResult } from '../src/result-store.ts';
-import type { Status } from '../src/results.ts';
+import { summarise, type Status } from '../src/results.ts';
 import { readSavedValues } from '../src/saved-values.ts';
 import { duration, estimate, failuresByArea, passRate, shortReason } from '../src/summary.ts';
 import { copyProject, newFolder } from './helpers.ts';
@@ -131,6 +133,55 @@ test('UI-AC-47: the full PDF explains failed tests, and the summary does not', (
   }
   const summary = summaryHtml('VPP', 'Daily', result);
   assert.doesNotMatch(summary, /player-42|launcher\.example|Steps to reproduce|<img/);
+});
+
+test('UI-AC-48: the money of the bets is added up for each currency, and wrong amounts are marked', () => {
+  const read = (id: string, ...rows: object[]) =>
+    cleanMoney(
+      rows.map((row) => ({ symbol: '$', state: 'Lost', stake: 1, paid: 0, ...row })),
+      { id },
+    )!;
+  const first = read('A_001', { state: 'Won', stake: 0.1, payout: 0.3, shown: 0.3, paid: 0.3 });
+  const old = read('A_002', { stake: 50 });
+  const next = read(
+    'A_002',
+    { stake: 0.2, payout: 0.4, problems: ['Paid <b>'] },
+    { symbol: '£', stake: 1000, payout: 2000 },
+    { state: 'Not accepted', stake: 9 },
+    { state: 'Unknown' },
+  );
+  const event = (id: string, money: typeof first) =>
+    ({ type: 'test', id, outcome: 'flaky', interrupted: false, seconds: 1, money }) as const;
+  const result = summarise(
+    ['A_001', 'A_002'],
+    [event('A_001', first), event('A_002', old), event('A_002', next)],
+  );
+  assert.equal(result.money?.length, 4);
+  assert.deepEqual(moneyTotals(result.money), [
+    { bets: 2, stakes: '$0.30', payouts: '$0.70', paid: '$0.30' },
+    { bets: 1, stakes: '£1,000.00', payouts: '£2,000.00', paid: '£0.00' },
+  ]);
+  assert.deepEqual(
+    moneyNotes(result.money).map((note) => note.text),
+    ['Something is wrong with 1 of 4 bets.'],
+  );
+  assert.match(moneyNotes(next)[1].text, /a payment could not be checked/);
+
+  const saved: SavedResult = {
+    ...result,
+    state: 'finished',
+    startedAt: '2026-12-31T10:00:00Z',
+    seconds: 5,
+    environment: 'qa',
+    settings: {},
+    tests: [],
+  };
+  const full = { read: () => undefined, picture: () => undefined, about: {} };
+  const html = summaryHtml('VPP', 'Daily', saved, [], full);
+  assert.match(html, /Money of the bets/);
+  assert.match(html, /WRONG: Paid &lt;b&gt;/);
+  assert.match(html, /Accepted bets: 2/);
+  assert.doesNotMatch(summaryHtml('VPP', 'Daily', saved), /Money of the bets/);
 });
 
 test('saved values come from the automation project, without the end of the URL', () => {

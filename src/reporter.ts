@@ -6,11 +6,13 @@ import {
   cleanApp,
   cleanBets,
   cleanGames,
+  cleanMoney,
   pictureName,
   type AppDetails,
   type BetResult,
   type CallCount,
   type GameStatus,
+  type MoneyRow,
   type TestDetails,
 } from './details.ts';
 import { redact } from './redact.ts';
@@ -32,6 +34,7 @@ export type RunEvent =
       app?: AppDetails;
       games?: GameStatus[];
       bets?: BetResult[];
+      money?: MoneyRow[];
       calls?: CallCount;
     }
   | { type: 'error'; message: string };
@@ -95,6 +98,7 @@ export default class ProgressReporter implements Reporter {
       app: cleanApp(readAttachment(result, 'app-info')),
       games: cleanGames(readAttachment(result, 'game-status'), launch),
       bets: cleanBets(readAttachment(result, 'bets'), launch)?.map((bet) => ({ ...bet, language })),
+      money: cleanMoney(readAttachment(result, 'bet-money'), { id: idOf(test), language }),
       calls: this.saveDetails(test, result),
     });
   }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-31
+
+### Added
+
+- **Money of the bets** on the Results screen and in the full PDF: for each bet the price, stake, payout, balances, result, paid amount and whether History agrees, with the totals. A wrong amount is marked and explained. It appears when a test of the run placed a bet, and needs the test scripts 0.12.0.
+
 ## 2026-12-30
 
 ### Added

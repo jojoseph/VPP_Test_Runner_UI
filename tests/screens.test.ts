@@ -436,6 +436,13 @@ test('UI-AC-24, UI-AC-25, UI-AC-27, UI-AC-28: results show the version, environm
       const games = page.getByRole('region', { name: 'Games and sub games' });
       await expect(games.locator('li')).toHaveText([/Flats.*Running/, /Sprints.*Not needed.*Down/]);
       await expect(page.getByRole('region', { name: 'Bets placed' })).toContainText('0.50');
+      // UI-AC-48
+      const money = page.getByRole('region', { name: 'Money of the bets' });
+      await expect(money).toContainText('Something is wrong with 1 of 2 bets.');
+      await expect(money).toContainText('No bet won during the run');
+      await expect(money.locator('tr.why')).toContainText('it should be 99.00');
+      await expect(money.locator('tbody tr').first()).toContainText('Match Result: Reds');
+      await expect(money.locator('tfoot td').nth(2)).toHaveText('$2.00');
       const modules = page.getByRole('region', { name: 'Game tests' });
       await expect(modules).toContainText('Checks the sample.');
       await expect(modules).toContainText('The test passed.');

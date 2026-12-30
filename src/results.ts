@@ -1,5 +1,12 @@
 import type { LaunchType } from './area.ts';
-import type { AppDetails, AppsByLaunch, BetResult, CallCount, GameStatus } from './details.ts';
+import type {
+  AppDetails,
+  AppsByLaunch,
+  BetResult,
+  CallCount,
+  GameStatus,
+  MoneyRow,
+} from './details.ts';
 import type { RunEvent } from './reporter.ts';
 
 /** The place for results of runs that do not belong to a saved suite. */
@@ -38,6 +45,8 @@ export interface RunResult {
   app?: AppDetails;
   games?: GameStatus[];
   bets?: BetResult[];
+  /** The money of every bet that a test placed. */
+  money?: MoneyRow[];
 }
 
 export const appsOf = ({ apps, app }: Pick<RunResult, 'apps' | 'app'>): AppsByLaunch =>
@@ -77,6 +86,8 @@ export function summarise(ids: string[], events: RunEvent[], languages: string[]
   let apps: AppsByLaunch | undefined;
   let games: GameStatus[] | undefined;
   let bets: BetResult[] | undefined;
+  // A repeated test replaces only its own bets.
+  const money = new Map<string, MoneyRow[]>();
 
   for (const event of events) {
     if (event.type === 'begin') browsers = event.browsers;
@@ -91,6 +102,7 @@ export function summarise(ids: string[], events: RunEvent[], languages: string[]
     if (event.app) apps = { ...apps, [launch]: { ...apps?.[launch], ...event.app } };
     games = replace(games, event.games, launch);
     bets = replace(bets, event.bets, launch, event.language);
+    if (event.money) money.set(keyOf(event), event.money);
     test.calls = event.calls ?? test.calls;
     test.status = event.interrupted ? 'not run' : statuses[event.outcome];
     test.seconds += event.seconds;
@@ -105,5 +117,14 @@ export function summarise(ids: string[], events: RunEvent[], languages: string[]
     'not run': 0,
   };
   for (const test of tests.values()) counts[test.status]++;
-  return { browsers, apps, games, bets, counts, tests: [...tests.values()], errors };
+  return {
+    browsers,
+    apps,
+    games,
+    bets,
+    money: money.size ? [...money.values()].flat() : undefined,
+    counts,
+    tests: [...tests.values()],
+    errors,
+  };
 }

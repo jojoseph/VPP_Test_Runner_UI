@@ -199,7 +199,7 @@ function document(title: string, about: string, body: string): string {
     .keys span{margin-right:24px}.keys span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--c)}
     .bar{display:grid;grid-template-columns:170px 1fr 30px;gap:10px;align-items:center;padding:3px 0}.bar i{display:block;height:14px;background:#d03b3b;border-radius:0 4px 4px 0}
     section{break-before:page}h3{font-size:13px;margin:18px 0 4px;break-after:avoid}h4,h5{margin:8px 0 2px;break-after:avoid}
-    .bad{color:#b42323}ol,ul{margin:4px 0;padding-left:22px}li ul{color:#54676a}
+    .bad{color:#b42323}.money{font-size:9px}.money td:nth-child(n+3){padding-right:6px;white-space:nowrap}.money th:nth-child(n+3){padding-right:6px;overflow-wrap:normal}ol,ul{margin:4px 0;padding-left:22px}li ul{color:#54676a}
     pre{margin:2px 0 8px;padding:8px;background:#f3f6f6;font:10px/1.45 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
     figure{margin:8px 0;break-inside:avoid;border:1px solid #dbe4e4}figure img{display:block;max-width:100%;max-height:90mm;margin:0 auto}figcaption{padding:4px 8px;color:#54676a}
     .pictures:has(figure+figure){display:grid;grid-template-columns:1fr 1fr;gap:0 10px;align-items:start}

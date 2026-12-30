@@ -1124,3 +1124,30 @@ dialog .share .row {
 .reproduce .facts dd {
   margin: 0;
 }
+.money .wide {
+  overflow-x: auto;
+}
+.money td,
+.money th {
+  white-space: nowrap;
+}
+.money td.bet,
+.money .why td {
+  white-space: normal;
+}
+.money td.bet {
+  min-width: 170px;
+}
+.money td small {
+  display: block;
+  color: var(--muted);
+}
+.money .wrong {
+  color: var(--fail);
+  font-weight: 700;
+}
+.money tfoot td,
+.money tfoot th {
+  border-top: 2px solid var(--line);
+  font-weight: 700;
+}

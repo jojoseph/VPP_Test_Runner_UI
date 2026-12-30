@@ -6,6 +6,7 @@ import { appName } from '../src/app-name.ts';
 import { dateTime, duration, endOf, fileTime, statusOrder } from '../src/summary.ts';
 import { getResult, post } from './api.ts';
 import { Bets, FailedTests, Modules } from './Modules.tsx';
+import { Money } from './Money.tsx';
 import { LanguageResults } from './Languages.tsx';
 import { Details, Games, Ring, Slowest } from './ResultDetails.tsx';
 import { plural } from './text.ts';
@@ -222,6 +223,7 @@ export function ResultsPage({ state, slot, setSlot, tell, onSelectFailed, onPdf 
           <Details result={result} />
           {result.games && <Games games={result.games} />}
           {result.bets && <Bets bets={result.bets} languages={state.limits.languages} />}
+          {result.money && <Money rows={result.money} languages={state.limits.languages} />}
           <Modules
             key={key}
             slot={slot}

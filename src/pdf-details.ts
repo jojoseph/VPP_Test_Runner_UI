@@ -1,8 +1,9 @@
 // The parts that only the full PDF has: failed tests with pictures, steps and API calls.
 import { launchNames } from './area.ts';
-import type { NetworkCall, TestDetails } from './details.ts';
+import type { MoneyRow, NetworkCall, TestDetails } from './details.ts';
 import { findSuspects, listParams, resultOf, shorten } from './dev-report.ts';
 import { capital, safe, table } from './html.ts';
+import { moneyCells, moneyColumns, moneyNotes, moneyTotals } from './money.ts';
 import { reproduce } from './reproduce.ts';
 import type { SavedResult } from './result-store.ts';
 import { keyOf } from './results.ts';
@@ -124,13 +125,40 @@ export function failedTestsHtml(
   );
 }
 
+function moneyHtml(rows: MoneyRow[], languageName: (code: string) => string): string {
+  const cells = rows.flatMap((row) => {
+    const { id, bet, values } = moneyCells(row);
+    const test = row.language ? `${id}, ${languageName(row.language)}` : id;
+    const problems = row.problems.length ? [`WRONG: ${row.problems.join('. ')}`] : [];
+    return [[test, [...bet, ...problems].filter(Boolean).join('. '), ...values]];
+  });
+  const totals = moneyTotals(rows).map(({ bets, stakes, payouts, paid }) => [
+    'Total',
+    `Accepted bets: ${bets}`,
+    '',
+    stakes,
+    payouts,
+    '',
+    '',
+    '',
+    paid,
+    '',
+    '',
+  ]);
+  const notes = moneyNotes(rows).map(
+    ({ text, isWrong }) => `<p class="${isWrong ? 'bad' : 'note'}">${safe(text)}</p>`,
+  );
+  return `<h2>Money of the bets</h2>${notes.join('')}
+    <div class="money">${table(moneyColumns, [...cells, ...totals])}</div>`;
+}
+
 /** Bets, modules and slow tests, as on the Results screen. */
 export function otherResultsHtml(
   result: SavedResult,
   { about }: FullDetails,
   languageName: (code: string) => string,
 ): string {
-  const { bets = [], errors } = result;
+  const { bets = [], money = [], errors } = result;
   const slow = slowest(result, 5);
   const start = (launch: 'multi' | 'single' | undefined) => launchNames[launch ?? 'multi'];
   return `${errors.length ? `<h2>Problems of the run</h2><pre>${safe(shorten(errors.join('\n')))}</pre>` : ''}
@@ -149,6 +177,7 @@ export function otherResultsHtml(
           )}`
         : ''
     }
+    ${money.length ? moneyHtml(money, languageName) : ''}
     <h2>Results by module</h2>${table(
       ['Module', 'Launch', 'What it checks', 'Result'],
       resultsByArea(result).map(({ area, tests }) => [

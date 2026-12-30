@@ -50,6 +50,33 @@ export interface BetResult {
   note: string;
 }
 
+export const moneyStates = ['Open', 'Won', 'Lost', 'Returned', 'Not accepted'] as const;
+
+/** The money of one bet, from the slip to History. */
+export interface MoneyRow {
+  /** The test that placed the bet. */
+  id: string;
+  language?: string;
+  game: string;
+  event: string;
+  market: string;
+  selection: string;
+  price: string;
+  symbol: string;
+  stake: number;
+  /** Stake x price. */
+  payout?: number;
+  /** The payout on the slip, if the test read it. */
+  shown?: number;
+  before?: number;
+  afterBet?: number;
+  state: (typeof moneyStates)[number];
+  paid?: number;
+  afterResult?: number;
+  history?: 'Right' | 'Wrong';
+  problems: string[];
+}
+
 /** Counts of API calls in one test. The calls themselves are read when they are shown. */
 export interface CallCount {
   total: number;
@@ -101,6 +128,46 @@ export function cleanBets(value: unknown, launch?: LaunchType): BetResult[] | un
     const all = stakes.map(Number);
     return [{ launch, game, subGame, placed: placed === true, stakes: all, note: text }];
   });
+}
+
+export function cleanMoney(
+  value: unknown,
+  test: Pick<MoneyRow, 'id' | 'language'>,
+): MoneyRow[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const rows = value.slice(0, 500).flatMap((item): MoneyRow[] => {
+    const source = Object(item) as Record<string, unknown>;
+    const text = (name: string) => (isText(source[name]) ? redact(source[name]) : '');
+    const number = (name: string) =>
+      Number.isFinite(source[name]) ? (source[name] as number) : undefined;
+    const state = moneyStates.find((name) => name === source.state);
+    const stake = number('stake');
+    if (!state || stake === undefined) return [];
+    const problems = Array.isArray(source.problems) ? source.problems : [];
+    return [
+      {
+        id: test.id,
+        language: test.language,
+        game: text('game'),
+        event: text('event'),
+        market: text('market'),
+        selection: text('selection'),
+        price: text('price'),
+        symbol: text('symbol'),
+        stake,
+        payout: number('payout'),
+        shown: number('shown'),
+        before: number('before'),
+        afterBet: number('afterBet'),
+        state,
+        paid: number('paid'),
+        afterResult: number('afterResult'),
+        history: (['Right', 'Wrong'] as const).find((name) => name === source.history),
+        problems: problems.slice(0, 10).flatMap((line) => (isText(line) ? [redact(line)] : [])),
+      },
+    ];
+  });
+  return rows.length ? rows : undefined;
 }
 
 const isText = (value: unknown, limit = 300): value is string =>
