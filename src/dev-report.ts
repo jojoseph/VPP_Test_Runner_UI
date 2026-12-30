@@ -75,7 +75,7 @@ export const resultOf = (call: NetworkCall): string =>
       ? 'Answered'
       : 'No answer seen';
 
-const shorten = (text: string, limit = 1_500) =>
+export const shorten = (text: string, limit = 1_500) =>
   text.length > limit ? `${text.slice(0, limit)}\n… shortened, ${text.length} characters` : text;
 
 function describeCall(call: NetworkCall, number: number): string {

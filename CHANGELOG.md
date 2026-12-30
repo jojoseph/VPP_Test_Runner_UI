@@ -5,7 +5,10 @@
 ### Added
 
 - **Work with other QAs** on the Settings screen. **Share my changes** puts new and changed test files, and chosen suites, in one file. **Add a colleague's changes** joins them with the scripts on this PC, tries them in a copy first, and can be undone. Works with and without Git. `share` in `projects/vpp.json` lists the folders.
-- A failed test shows **Steps to reproduce**: starting conditions, numbered steps, and the expected and actual result. **Copy steps** copies them for a bug report.
+- A failed test starts with **What went wrong**: the expected and actual result, and up to four pictures with a red box around the error. **Copy picture** copies one for a bug report.
+- Each run keeps its pictures and videos in its own folder. Before, another run on this PC could delete them, which added false `ENOENT` errors to the Playwright report.
+- **Full PDF** on the Results screen: everything on that screen, and for each failed test its pictures, steps to reproduce, test details and API calls. It names players and addresses, so it is for the team. **Summary PDF** is still the short one for clients.
+- **Steps to reproduce** is a short list of what to do by hand. Checks are left out, and a step that was repeated for each game is one step. **Everything the test did** still shows every step with its checks. **Copy steps** copies the short list with the results and test details.
 - **Install from zip** warns if it would replace tests that were made on this PC.
 - **Expected Min Stake**, **Expected Max Stake** and **Expected Default Stake** in Settings, for the GAME RULES tests of a single game.
 - The app is called **Inspired Test Runner**: on its screens, PDFs, window and desktop shortcut. An older shortcut is renamed.
@@ -26,7 +29,7 @@
 - The **Bets placed** table shows the stakes and result for each sub game.
 - **Show the browser** (headed mode), in Settings and in the Run message.
 - The Results screen and summary PDF show the environment, application version, browser and game server, and which games and sub games are running, down, blocked or missing.
-- **Playwright report** and **Allure report** on the Results screen open the reports of the latest run on this PC in a new tab.
+- **Playwright report** and **Allure report** on the Results screen open the reports of the results that are shown, in a new tab. Each suite keeps its own. Before, there was one report for the whole PC, so a suite could open the report of another run.
 - The Results screen has a pass-rate ring, results by area and the slowest tests.
 - **Application version** in Settings. The results also show the version that the application reported, and say when the two differ.
 - The Run message has an **Environment for this run** list, for selected tests and saved suites.

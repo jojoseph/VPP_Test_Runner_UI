@@ -15,7 +15,7 @@ import {
   shortReason,
   statusOrder,
 } from '../src/summary.ts';
-import { getDetails } from './api.ts';
+import { getDetails, pictureAddress } from './api.ts';
 import { capital, plural } from './text.ts';
 
 const css = (status: string) => status.replace(' ', '-');
@@ -177,11 +177,15 @@ function Steps({ steps, reason }: { steps: ShownStep[]; reason?: string }) {
 
 /** What to do by hand to see the same fault, ready to paste into a bug report. */
 function Reproduce({
+  slot,
   result,
   test,
   steps,
+  pictures,
   language,
 }: {
+  slot: string;
+  pictures: string[];
   result: SavedResult;
   test: ShownTest;
   steps: ShownStep[];
@@ -196,12 +200,43 @@ function Reproduce({
   return (
     <div className="reproduce" role="group" aria-label={`Steps to reproduce, ${keyOf(test)}`}>
       <div className="row">
-        <h4>Steps to reproduce</h4>
+        <h4>What went wrong</h4>
         <span className="push" />
         <button onClick={() => void copy()}>{copied ? 'Copied' : 'Copy steps'}</button>
       </div>
-      <h5>Before you start</h5>
       <dl>
+        <dt>Expected result</dt>
+        <dd>{report.expected}</dd>
+        <dt>Actual result</dt>
+        <dd className="err">{report.actual}</dd>
+      </dl>
+      <div className={pictures.length > 1 ? 'pictures many' : 'pictures'}>
+        {pictures.map((caption, index) => (
+          <Picture
+            key={index}
+            address={pictureAddress(slot, keyOf(test), index)}
+            caption={caption}
+          />
+        ))}
+      </div>
+      <h4>Steps to reproduce</h4>
+      <ol className="hand">
+        {report.steps.map(({ title, details }, index) => (
+          <li key={index}>
+            {title}
+            {details.length > 0 && (
+              <ul>
+                {details.map((detail, part) => (
+                  <li key={part}>{detail}</li>
+                ))}
+              </ul>
+            )}
+            {index === report.steps.length - 1 && <em>The fault is seen here.</em>}
+          </li>
+        ))}
+      </ol>
+      <h4>Test details</h4>
+      <dl className="facts">
         {report.before.map(([name, value]) => (
           <Fragment key={name}>
             <dt>{name}</dt>
@@ -209,15 +244,37 @@ function Reproduce({
           </Fragment>
         ))}
       </dl>
-      <h5>Steps</h5>
-      <Steps steps={steps} reason={report.actual} />
-      <dl>
-        <dt>Expected result</dt>
-        <dd>{report.expected}</dd>
-        <dt>Actual result</dt>
-        <dd className="err">{report.actual}</dd>
-      </dl>
+      <details>
+        <summary>Everything the test did, with its checks</summary>
+        <Steps steps={steps} reason={report.actual} />
+      </details>
     </div>
+  );
+}
+
+/** The place of the error, ready to paste into a bug report. */
+function Picture({ address, caption }: { address: string; caption: string }) {
+  const [state, setState] = useState('Copy picture');
+  async function copy() {
+    try {
+      const image = await (await fetch(address)).blob();
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
+      setState('Copied');
+    } catch {
+      setState('Not copied. Open the picture and save it');
+    }
+  }
+  return (
+    <figure>
+      <a href={address} target="_blank" rel="noreferrer" title="Open the picture in full size">
+        <img src={address} alt={`Picture of the error. ${caption}`} />
+      </a>
+      <figcaption className="row">
+        <span>{caption}</span>
+        <span className="push" />
+        <button onClick={() => void copy()}>{state}</button>
+      </figcaption>
+    </figure>
   );
 }
 
@@ -339,6 +396,8 @@ function Test({
           {details.steps.length > 0 &&
             (failed ? (
               <Reproduce
+                slot={slot}
+                pictures={details.pictures ?? []}
                 result={result}
                 test={test}
                 steps={details.steps}

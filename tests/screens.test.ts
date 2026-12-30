@@ -1,15 +1,7 @@
 // Uses the built screens in a real browser. Run "npm run build" first.
 import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import assert from 'node:assert/strict';
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { listTests, type Catalogue } from '../src/catalogue.ts';
@@ -383,20 +375,45 @@ test('UI-AC-23: the environment is chosen before a run, for that run only', asyn
   );
 });
 
-test('UI-AC-26: reports open in a new tab at their own address', async () => {
-  const project = copyProject();
-  mkdirSync(path.join(project.folder, 'reports/html'), { recursive: true });
+test('UI-AC-26: each result opens its own report, in a new tab at its own address', async () => {
+  const { project, list, unlink } = runnableProject();
   await withApp(
-    async () => sampleCatalogue(1),
-    async (page, { address }) => {
+    list,
+    async (page, { address, dataFolder }) => {
+      const openReport = async () => {
+        const tab = page.waitForEvent('popup');
+        await button(page, 'Playwright report').click();
+        return tab;
+      };
       await open(page, 'Results');
+      await expect(button(page, 'Playwright report')).toBeDisabled();
+      await open(page, 'Tests');
+      await pick(page, 'DEMO_001').check();
+      await run(page);
+      const first = await openReport();
+      await expect(first.getByText('DEMO_001')).toBeVisible();
+      assert.notEqual(new URL(first.url()).origin, address);
+
+      await open(page, 'Tests');
+      await pick(page, 'DEMO_001').uncheck();
+      await pick(page, 'DEMO_004').check();
+      await save(page, 'Other');
+      await run(page);
+      const second = await openReport();
+      await expect(second.getByText('DEMO_004')).toBeVisible();
+      await expect(second.getByText('DEMO_001')).toHaveCount(0);
+
+      // The later run of the suite must not replace the report of the first run.
+      await page.getByLabel('Results for').selectOption('none');
+      const again = await openReport();
+      await expect(again.getByText('DEMO_001')).toBeVisible();
+      await expect(again.getByText('DEMO_004')).toHaveCount(0);
+
+      // The sample scripts write no Allure results.
       await button(page, 'Allure report').click();
-      await expect(page.locator('#toast')).toContainText('no report yet');
-      writeFileSync(path.join(project.folder, 'reports/html/index.html'), '<h1>Playwright</h1>');
-      const tab = page.waitForEvent('popup');
-      await button(page, 'Playwright report').click();
-      await expect((await tab).getByRole('heading')).toHaveText('Playwright');
-      assert.notEqual(new URL((await tab).url()).origin, address);
+      await expect(page.locator('#toast')).toContainText('no Allure report');
+      assert.ok(!existsSync(path.join(dataFolder, 'run-files')));
+      unlink();
     },
     project,
   );
@@ -464,6 +481,12 @@ test('UI-AC-10, UI-AC-11, UI-AC-14, UI-AC-19: results are kept for each suite', 
       const download = page.waitForEvent('download');
       await button(page, 'Summary PDF').click();
       assert.equal((await download).suggestedFilename(), `Mixed ${fileTime(startedAt)}.pdf`);
+      const fullPdf = page.waitForEvent('download');
+      await button(page, 'Full PDF').click();
+      assert.equal(
+        (await fullPdf).suggestedFilename(),
+        `Mixed full results ${fileTime(startedAt)}.pdf`,
+      );
       assert.equal(
         readFileSync(await (await download).path())
           .subarray(0, 5)
@@ -751,6 +774,16 @@ test('UI-AC-36, UI-AC-37, UI-AC-38: tests run in each language, and show their s
       await languages.getByRole('button', { name: 'Greek' }).click();
       await expect(failed.locator('.test')).toHaveCount(1);
       await failed.getByText('DEMO_007').click();
+      await expect(failed.locator('.hand > li')).toHaveText([
+        /Open the launch link/,
+        /Read the player.*The fault is seen here/,
+      ]);
+      // The picture is the one that the scripts attached.
+      const picture = failed.getByRole('img', { name: /Picture of the error\. The player/ });
+      await expect
+        .poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+        .toBe(1);
+      await failed.getByText('Everything the test did').click();
       await expect(failed.locator('.steps li')).toHaveText([
         /1\. Open the launch link.*Done/,
         /2\. Read the player.*Failed/,

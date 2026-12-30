@@ -3,6 +3,13 @@ import { expect, test } from '@playwright/test';
 test('DEMO_007: the bet history has a player', { tag: '@AC-04' }, async ({}, testInfo) => {
   const attach = (name: string, value: unknown) =>
     testInfo.attach(name, { body: JSON.stringify(value), contentType: 'application/json' });
+  // One transparent dot.
+  const dot =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  await testInfo.attach('problem: The player', {
+    body: Buffer.from(dot, 'base64'),
+    contentType: 'image/png',
+  });
   await attach('app-info', { version: 'single-3.4', server: 'http://single.example' });
   await attach('game-status', [
     { id: 'S', game: 'Soccer', subGame: '', needed: true, state: 'running', video: 'Streaming' },

@@ -6,6 +6,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { BrowserType } from '@playwright/test';
 import type { TestCase } from './catalogue.ts';
+import { capital, safe, table } from './html.ts';
+import { failedTestsHtml, otherResultsHtml, type FullDetails } from './pdf-details.ts';
 import type { Project } from './project.ts';
 import type { SavedResult } from './result-store.ts';
 import {
@@ -34,24 +36,6 @@ export function projectBrowser(project: Project): BrowserType {
   return createRequire(from)('playwright-core').chromium;
 }
 
-const escapes: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-};
-const safe = (text: string | number) => String(text).replace(/[&<>"']/g, (sign) => escapes[sign]);
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
-function table(headings: string[], rows: (string | number)[][]): string {
-  const line = (tag: string, cells: (string | number)[]) =>
-    `<tr>${cells.map((cell) => `<${tag}>${safe(cell)}</${tag}>`).join('')}</tr>`;
-  return `<table><thead>${line('th', headings)}</thead><tbody>${rows
-    .map((row) => line('td', row))
-    .join('')}</tbody></table>`;
-}
-
 export function testCasesHtml(project: string, title: string, tests: TestCase[]): string {
   const areas = [
     ...Map.groupBy(tests, (test) => `${launchNames[test.launch]} Launch, ${test.area}`),
@@ -72,12 +56,16 @@ export function testCasesHtml(project: string, title: string, tests: TestCase[])
   );
 }
 
-/** The error details stay in the app. This page may be sent to a client. */
+/**
+ * Without the full details, this page may be sent to a client. With them it also names players,
+ * addresses and API calls, so it is for the team only.
+ */
 export function summaryHtml(
   project: string,
   name: string,
   result: SavedResult,
   languages: { code: string; name: string }[] = [],
+  full?: FullDetails,
 ): string {
   const { counts, tests } = result;
   const shown = statusOrder.filter((status) => counts[status]);
@@ -93,7 +81,7 @@ export function summaryHtml(
   const withLanguage = (test: { language?: string }) =>
     byLanguage.length ? [languageName(test.language ?? '')] : [];
   const languageHeading = byLanguage.length ? ['Language'] : [];
-  // The player is left out, because it is a setting that a client does not need.
+  // The summary has no player, because it is a setting that a client does not need.
   const facts = [
     ['Run started', dateTime(result.startedAt)],
     ['Run ended', dateTime(endOf(result))],
@@ -110,6 +98,15 @@ export function summaryHtml(
         [`${start}Game server`, app?.server],
         [`${start}Browser`, app?.browser],
         [`${start}Window size`, app?.screen],
+        ...(full
+          ? [
+              [`${start}Launch page`, app?.launcher],
+              [
+                `${start}Player`,
+                [app?.player, app?.currency, app?.jurisdiction].filter(Boolean).join(', '),
+              ],
+            ]
+          : []),
       ];
     }),
   ].flatMap(([name, value]) => (value ? [[name!, value]] : []));
@@ -119,13 +116,13 @@ export function summaryHtml(
     error: '<p class="note">This run ended with a problem, so it may not be complete.</p>',
   };
   return document(
-    `${name}: ${project} test summary`,
+    `${name}: ${project} test ${full ? 'results' : 'summary'}`,
     [
       `Run on ${dateTime(result.startedAt)}`,
       result.environment.toUpperCase(),
       duration(result.seconds),
     ].join(', '),
-    `${notes[result.state]}
+    `${full ? '<p class="note">For the team only. This file names players, addresses and API calls.</p>' : ''}${notes[result.state]}
     <p class="rate"><b>${passRate(result)}</b> passed, not counting skipped or not run</p>
     <div class="split">${shown.map((s) => `<i class="${css(s)}" style="flex:${counts[s]}"></i>`).join('')}</div>
     <p class="keys">${shown.map((s) => `<span class="${css(s)}"><b>${counts[s]}</b> ${s}</span>`).join('')}</p>
@@ -175,6 +172,7 @@ export function summaryHtml(
           )}`
         : ''
     }
+    ${full ? otherResultsHtml(result, full, languageName) : ''}
     <h2>All tests in this run</h2>${table(
       ['Test', ...languageHeading, 'Title', 'Result'],
       tests.map((test) => [
@@ -183,7 +181,8 @@ export function summaryHtml(
         capital(test.title),
         capital(test.status),
       ]),
-    )}`,
+    )}
+    ${full ? failedTestsHtml(result, full, languageName) : ''}`,
   );
 }
 
@@ -199,6 +198,12 @@ function document(title: string, about: string, body: string): string {
     .split{display:flex;gap:2px;height:22px;margin:8px 0}.split i{background:var(--c);border-radius:4px;min-width:4px}
     .keys span{margin-right:24px}.keys span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--c)}
     .bar{display:grid;grid-template-columns:170px 1fr 30px;gap:10px;align-items:center;padding:3px 0}.bar i{display:block;height:14px;background:#d03b3b;border-radius:0 4px 4px 0}
+    section{break-before:page}h3{font-size:13px;margin:18px 0 4px;break-after:avoid}h4,h5{margin:8px 0 2px;break-after:avoid}
+    .bad{color:#b42323}ol,ul{margin:4px 0;padding-left:22px}li ul{color:#54676a}
+    pre{margin:2px 0 8px;padding:8px;background:#f3f6f6;font:10px/1.45 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+    figure{margin:8px 0;break-inside:avoid;border:1px solid #dbe4e4}figure img{display:block;max-width:100%;max-height:90mm;margin:0 auto}figcaption{padding:4px 8px;color:#54676a}
+    .pictures:has(figure+figure){display:grid;grid-template-columns:1fr 1fr;gap:0 10px;align-items:start}
+    .call{border-left:3px solid #d03b3b;padding-left:10px;margin:10px 0}
   </style></head><body><p class="app">${appName}</p><h1>${safe(title)}</h1><p class="about">${safe(about)}</p>${body}</body></html>`;
 }
 

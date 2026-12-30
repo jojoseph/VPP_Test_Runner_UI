@@ -11,7 +11,7 @@ import path from 'node:path';
 import type { LaunchType } from './area.ts';
 import type { TestCase } from './catalogue.ts';
 import type { TestDetails } from './details.ts';
-import type { RunResult, TestResult } from './results.ts';
+import { pictureFile, type RunResult, type TestResult } from './results.ts';
 import { fullUrls, withoutFullUrls, type Settings } from './settings-rules.ts';
 
 export interface SavedResult extends RunResult {
@@ -27,6 +27,9 @@ export interface SavedResult extends RunResult {
 
 /** Folder where a run writes its details, until its result is saved. */
 export const newDetails = 'new-details';
+
+/** Folder where a run writes its reports, until its result is saved. */
+export const newReports = 'new-reports';
 
 /** Keeps only the latest result of each suite. */
 export class ResultStore {
@@ -51,6 +54,18 @@ export class ResultStore {
   details(slot: string, key: string): TestDetails | undefined {
     const file = path.join(this.detailsFolder(slot), `${key}.json`);
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
+  }
+
+  /** The file of one picture, counted from 0. */
+  picture(slot: string, key: string, index: number): Buffer | undefined {
+    if (!this.details(slot, key)?.pictures?.[index]) return undefined;
+    const file = path.join(this.detailsFolder(slot), pictureFile(key, index));
+    return existsSync(file) ? readFileSync(file) : undefined;
+  }
+
+  /** Folder with the reports of all results. Each has its own folder, named after its slot. */
+  get reportsFolder(): string {
+    return path.join(this.folder, '..', 'reports');
   }
 
   private detailsFolder(slot: string): string {
@@ -104,11 +119,16 @@ export class ResultStore {
       mkdirSync(path.dirname(this.detailsFolder(slot)), { recursive: true });
       renameSync(details, this.detailsFolder(slot));
     }
+    const reports = path.join(this.folder, '..', newReports);
+    if (existsSync(reports)) {
+      mkdirSync(this.reportsFolder, { recursive: true });
+      renameSync(reports, path.join(this.reportsFolder, slot));
+    }
   }
 
   put(slot: string, saved: SavedResult): void {
     // These belong to the earlier result.
-    rmSync(this.detailsFolder(slot), { recursive: true, force: true });
+    this.removeFiles(slot);
     const file = path.join(this.folder, `${slot}.json`);
     writeFileSync(`${file}.new`, JSON.stringify(saved, null, 2));
     renameSync(`${file}.new`, file);
@@ -118,6 +138,12 @@ export class ResultStore {
   remove(slot: string): void {
     this.results.delete(slot);
     rmSync(path.join(this.folder, `${slot}.json`), { force: true });
-    rmSync(this.detailsFolder(slot), { recursive: true, force: true });
+    this.removeFiles(slot);
+  }
+
+  private removeFiles(slot: string): void {
+    for (const folder of [this.detailsFolder(slot), path.join(this.reportsFolder, slot)]) {
+      rmSync(folder, { recursive: true, force: true, maxRetries: 3 });
+    }
   }
 }

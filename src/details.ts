@@ -77,6 +77,9 @@ export interface NetworkCall {
   problems: string[];
 }
 
+/** A picture of the place of an error. The scripts attach it with this start of its name. */
+export const pictureName = 'problem: ';
+
 export interface TestDetails {
   steps: ShownStep[];
   notes: string[];
@@ -84,6 +87,8 @@ export interface TestDetails {
   console: string[];
   /** Addresses that were opened. The last one is where the test ended. */
   pages?: string[];
+  /** Captions of the pictures. The pictures are files next to the details. */
+  pictures?: string[];
   leftOut: number;
 }
 

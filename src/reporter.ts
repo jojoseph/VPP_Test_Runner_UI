@@ -1,4 +1,4 @@
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import type { FullConfig, Reporter, Suite, TestCase, TestResult } from '@playwright/test/reporter';
 import path from 'node:path';
 import { launchOf, type LaunchType } from './area.ts';
@@ -6,6 +6,7 @@ import {
   cleanApp,
   cleanBets,
   cleanGames,
+  pictureName,
   type AppDetails,
   type BetResult,
   type CallCount,
@@ -13,7 +14,7 @@ import {
   type TestDetails,
 } from './details.ts';
 import { redact } from './redact.ts';
-import { keyOf } from './results.ts';
+import { keyOf, pictureFile } from './results.ts';
 import { readSteps, type RawStep } from './steps.ts';
 
 export type RunEvent =
@@ -47,6 +48,23 @@ function readAttachment(result: TestResult, name: string): unknown {
   } catch {
     return undefined;
   }
+}
+
+/** Pictures of the error, or the one that Playwright takes if the scripts made none. */
+function readPictures({ attachments }: TestResult): { caption: string; image: Buffer }[] {
+  const images = attachments.filter(({ contentType }) => contentType === 'image/png');
+  const own = images.filter(({ name }) => name.startsWith(pictureName));
+  const usual = images.filter(({ name }) => name === 'screenshot').slice(-1);
+  return (own.length ? own : usual).slice(0, 5).flatMap(({ name, body, path: file }) => {
+    try {
+      const caption = name.startsWith(pictureName)
+        ? redact(name.slice(pictureName.length))
+        : 'The screen when the test stopped';
+      return [{ caption, image: body ?? readFileSync(file!) }];
+    } catch {
+      return [];
+    }
+  });
 }
 
 /** Runs inside the automation project's Playwright, next to its own reporters. */
@@ -91,6 +109,11 @@ export default class ProgressReporter implements Reporter {
     if (!folder) return undefined;
     const log = readAttachment(result, 'network-log') as Partial<TestDetails> | undefined;
     const calls = log?.calls ?? [];
+    const key = keyOf({ id: idOf(test), language: languageOf(test) });
+    const pictures = result.status === test.expectedStatus ? [] : readPictures(result);
+    for (const [index, { image }] of pictures.entries()) {
+      writeFileSync(path.join(folder, pictureFile(key, index)), image);
+    }
     const details: TestDetails = {
       steps: readSteps(result.steps as RawStep[]).map((step) => ({
         ...step,
@@ -100,12 +123,10 @@ export default class ProgressReporter implements Reporter {
       calls,
       console: log?.console ?? [],
       pages: log?.pages ?? [],
+      pictures: pictures.map(({ caption }) => caption),
       leftOut: log?.leftOut ?? 0,
     };
-    writeFileSync(
-      path.join(folder, `${keyOf({ id: idOf(test), language: languageOf(test) })}.json`),
-      JSON.stringify(details),
-    );
+    writeFileSync(path.join(folder, `${key}.json`), JSON.stringify(details));
     return { total: calls.length, problems: calls.filter((call) => call.problems.length).length };
   }
 

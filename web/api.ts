@@ -55,6 +55,8 @@ export async function downloadScripts(): Promise<string> {
 /** The key names the test, and its language if one was chosen. */
 export const getDetails = (slot: string, key: string) =>
   send<TestDetails>('GET', `results/${slot}/tests/${encodeURIComponent(key)}`);
+export const pictureAddress = (slot: string, key: string, index: number) =>
+  `/api/results/${slot}/tests/${encodeURIComponent(key)}/pictures/${index}`;
 export const getResult = (slot: string) => send<SavedResult>('GET', `results/${slot}`);
 
 export async function loadState(): Promise<AppState> {

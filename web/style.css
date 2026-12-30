@@ -1069,3 +1069,58 @@ dialog .share .row {
   margin: 0;
   justify-content: flex-start;
 }
+.pictures.many {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 0 14px;
+  align-items: start;
+}
+.reproduce figure {
+  margin: 0 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.reproduce img {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  margin: 0 auto;
+}
+.reproduce figcaption {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.reproduce figcaption span {
+  overflow-wrap: anywhere;
+}
+.reproduce .hand {
+  margin: 6px 0 18px;
+  padding-left: 26px;
+}
+.reproduce .hand > li {
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.reproduce .hand ul {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.reproduce .hand em {
+  display: block;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--fail);
+}
+.reproduce .facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 16px;
+  margin: 6px 0 14px;
+}
+.reproduce .facts dd {
+  margin: 0;
+}

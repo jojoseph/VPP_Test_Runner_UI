@@ -21,6 +21,9 @@ export interface TestResult {
 export const keyOf = ({ id, language }: Pick<TestResult, 'id' | 'language'>): string =>
   language ? `${id}@${language}` : id;
 
+/** Name of the file with one picture of a failed test. */
+export const pictureFile = (key: string, index: number): string => `${key}-${index + 1}.png`;
+
 export interface RunResult {
   state: 'finished' | 'stopped' | 'error';
   startedAt: string;

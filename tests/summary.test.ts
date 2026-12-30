@@ -73,6 +73,66 @@ test('UI-AC-11: the PDF treats titles as text and leaves out settings', () => {
   assert.doesNotMatch(html, /<img|player-42/);
 });
 
+test('UI-AC-47: the full PDF explains failed tests, and the summary does not', () => {
+  const failed = { ...failure('A_001', 'Login', 'Error: No bets'), title: 'bets <b>are</b> shown' };
+  const result: SavedResult = {
+    state: 'finished',
+    startedAt: '2026-12-29T10:00:00Z',
+    seconds: 5,
+    ...counts({ failed: 1 }),
+    errors: [],
+    environment: 'qa',
+    settings: {},
+    apps: { multi: { player: 'player-42', launcher: 'http://launcher.example/' } },
+    tests: [failed],
+  };
+  const call = {
+    kind: 'HTTP',
+    name: 'Bet history',
+    method: 'GET',
+    url: 'http://game.example/bet-history',
+    params: { playerUid: 'undefined' },
+    status: 500,
+    response: '<script>x</script>',
+    ms: 30,
+    at: 1,
+    problems: ['The server answered 500'],
+  };
+  const step = { title: 'Open the bet history', seconds: 1, failed: true };
+  const full = summaryHtml('VPP', 'Daily', result, [], {
+    read: (key) =>
+      key === 'A_001'
+        ? {
+            steps: [step],
+            notes: [],
+            calls: [call, { ...call, name: 'Configuration', status: 200, problems: [] }],
+            console: ['Failed to load'],
+            pictures: ['The place of the error'],
+            leftOut: 0,
+          }
+        : undefined,
+    picture: () => Buffer.from('picture'),
+    about: { Login: 'Checks the login' },
+  });
+  for (const text of [
+    'Steps to reproduce',
+    '<li>Open the bet history</li>',
+    'API calls to check first',
+    'The server answered 500',
+    '&lt;script&gt;',
+    'Configuration',
+    'Failed to load',
+    'data:image/png;base64,cGljdHVyZQ==',
+    'player-42',
+    'Checks the login',
+    'bets &lt;b&gt;are',
+  ]) {
+    assert.ok(full.toLowerCase().includes(text.toLowerCase()), text);
+  }
+  const summary = summaryHtml('VPP', 'Daily', result);
+  assert.doesNotMatch(summary, /player-42|launcher\.example|Steps to reproduce|<img/);
+});
+
 test('saved values come from the automation project, without the end of the URL', () => {
   const folder = newFolder();
   mkdirSync(path.join(folder, 'environments'));

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { reproduce, reproductionText } from '../src/reproduce.ts';
+import { handSteps, reproduce, reproductionText } from '../src/reproduce.ts';
 import type { SavedResult } from '../src/result-store.ts';
 import { readSteps, stoppedAt, type RawStep } from '../src/steps.ts';
 import { endOf, fileTime, shortReason } from '../src/summary.ts';
@@ -56,7 +56,7 @@ test('UI-AC-37: a described item is named in the reason', () => {
 test('UI-AC-36: the reason names the words that are still in English', () => {
   const error =
     'Error: Still in English for el-GR\n\nexpect(received).toEqual(expected) // deep equality\n\n- Array []\n+ Array [\n+   "LIVE",\n+   "Over 38.5",\n+ ]';
-  assert.equal(shortReason(error), 'Still in English for el-GR: LIVE, Over 38.5');
+  assert.equal(shortReason(error), 'Still in English for el-GR: LIVE; Over 38.5');
 });
 
 test('UI-AC-38: file names hold the local date and time', () => {
@@ -95,12 +95,72 @@ test('UI-AC-42: a failed test can be reproduced from its steps', () => {
   const text = reproductionText(reproduce(result, failed, steps, 'Greek'));
   assert.match(
     text,
-    /Environment: QA2\nLaunch page: https:\/\/wallet\.example\/\nPlayer: JoBet123, USD/,
+    /TEST DETAILS\nLaunch: Single Game Launch\nEnvironment: QA2\nLaunch page: https:\/\/wallet\.example\/\nPlayer: JoBet123, USD/,
   );
   assert.match(text, /Language: Greek/);
   assert.match(
     text,
-    /1\. Open the wallet\n2\. Put one bet on the slip\n {3}2\.1\. Choose the event at 07:36 PM\n {3}2\.2\. Click the price -110\n3\. Place the bet\n\nEXPECTED RESULT\nA bet is confirmed\.\n\nACTUAL RESULT\nThe bet was refused/,
+    /EXPECTED RESULT\nA bet is confirmed\.\n\nACTUAL RESULT\nThe bet was refused\n\nSTEPS TO REPRODUCE\n1\. Open the wallet\n2\. Put one bet on the slip\n {3}- Choose the event at 07:36 PM\n {3}- Click the price -110\n3\. Place the bet\n\nTEST/,
   );
   assert.ok(!text.includes('Close the browser'));
+});
+
+test('UI-AC-42: the steps to do by hand leave out checks and join repeated steps', () => {
+  const at = (title: string, level = 0, failed = false) => ({ title, level, failed, seconds: 1 });
+  const steps = [
+    at('Create a launch link'),
+    at('Open the wallet https://wallet.example/', 1),
+    at('Check: The wallet should create a session ID', 2),
+    at('Open the launch link'),
+    at('Check that the first tile is shown'),
+    at('Choose DECIMAL odds in the Settings'),
+    at('Choose SETTINGS', 1),
+    at('Check that the Settings is shown', 2),
+    ...['NFL', 'NHL', 'Horses'].flatMap((name, index) => [
+      at(`Read the prices of ${name}`),
+      at(`Select tile ${index + 1}`, 1),
+      at('Choose a later event', 1),
+      at(`Choose the event at 11:1${index} PM`, 2),
+    ]),
+    at('Check: Not Decimal odds', 0, true),
+    at('Close the browser'),
+  ];
+  assert.deepEqual(handSteps(steps), [
+    { title: 'Launch the game with the test details below', details: [] },
+    { title: 'Choose DECIMAL odds in the Settings', details: ['Choose SETTINGS'] },
+    {
+      title: 'Read the prices of each of these: NFL; NHL; Horses',
+      details: ['Choose a later event'],
+    },
+  ]);
+  // A change to the launch link is the cause of the fault, so it must be named.
+  assert.deepEqual(
+    handSteps([
+      at('Create a launch link'),
+      at('Replace the session with an unknown one'),
+      at('Open the launch link'),
+      at('Check that the error box is shown', 0, true),
+    ]).map(({ title }) => title),
+    [
+      'Create a launch link with the test details below',
+      'Replace the session with an unknown one',
+      'Open the launch link',
+    ],
+  );
+  assert.equal(
+    shortReason(
+      'Error: Tip 3 did not follow tip 2\n\nexpect(locator).toContainText(expected) failed\nExpected pattern: /3\\D+6/\nReceived string: "6 of 6"',
+    ),
+    'Tip 3 did not follow tip 2',
+  );
+  // A fault before the game opened needs the steps in the wallet.
+  assert.deepEqual(
+    handSteps([at('Create a launch link', 0, true), at('Open the wallet', 1, true)]),
+    [{ title: 'Create a launch link', details: ['Open the wallet'] }],
+  );
+  assert.equal(handSteps([at('Check: The server answers', 0, true)]).length, 1);
+  assert.match(
+    shortReason('Test timeout of 9000ms exceeded.\n<div>…</div> intercepts pointer events'),
+    /covered/,
+  );
 });

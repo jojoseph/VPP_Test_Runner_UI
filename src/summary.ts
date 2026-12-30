@@ -69,9 +69,11 @@ export function slowest({ tests }: Pick<SavedResult, 'tests'>, limit: number) {
 }
 
 /** Turns a Playwright error into one plain sentence. */
-export function shortReason(error = ''): string {
+export function shortReason(error = '', limit = 200): string {
   const find = (pattern: RegExp) => pattern.exec(error)?.[1];
   const time = find(/Test timeout of (\d+)ms/);
+  const covered = error.includes('intercepts pointer events');
+  if (covered) return 'Something covered the item, so it could not be clicked.';
   if (time) return `The test took longer than ${Number(time) / 1000} seconds.`;
 
   const check = /expect\(\w*\)\.(not\.)?(\w+)\(/.exec(error);
@@ -98,18 +100,20 @@ export function shortReason(error = ''): string {
   }
   const expected = find(/^Expected[^:\n]*:\s*(.+)$/m);
   const received = find(/^Received[^:\n]*:\s*(.+)$/m);
-  if (check && !check[1] && expected && received) {
-    return shorten(`Expected ${expected}, but found ${received}`);
+  // A pattern such as /3\D+6/ means nothing to a QA. The test then has its own message.
+  if (check && !check[1] && expected && received && !/^\/.+\/\w*$/.test(expected)) {
+    return shorten(`Expected ${expected}, but found ${received}`, limit);
   }
   const first = error.split('\n').find((line) => line.trim());
   if (!first) return 'No reason was given.';
   // A list that should be empty: names what was in it.
   const extra = [...error.matchAll(/^\+ {3}"(.+)",$/gm)].map((match) => match[1]);
-  const found = extra.length ? `: ${extra.join(', ').replaceAll('\\"', '"')}` : '';
-  return shorten(first.replace(/^\s*(\w*Error: )+/, '') + found);
+  const found = extra.length ? `: ${extra.join('; ').replaceAll('\\"', '"')}` : '';
+  return shorten(first.replace(/^\s*(\w*Error: )+/, '') + found, limit);
 }
 
-const shorten = (text: string) => (text.length > 200 ? `${text.slice(0, 197)}...` : text);
+const shorten = (text: string, limit: number) =>
+  text.length > limit ? `${text.slice(0, limit - 3)}...` : text;
 
 export function duration(seconds: number): string {
   if (seconds < 59.5) return `${Math.max(1, Math.round(seconds))} sec`;

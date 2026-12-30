@@ -7,7 +7,7 @@ import { listTests } from '../src/catalogue.ts';
 import type { TestDetails } from '../src/details.ts';
 import { loadProject } from '../src/project.ts';
 import { newDetails, ResultStore } from '../src/result-store.ts';
-import { keyOf, summarise } from '../src/results.ts';
+import { keyOf, pictureFile, summarise } from '../src/results.ts';
 import type { RunEvent } from '../src/reporter.ts';
 import { readSavedValues } from '../src/saved-values.ts';
 import { buildEnv } from '../src/settings.ts';
@@ -55,12 +55,15 @@ const events = inEach.map(({ id, language }): RunEvent => {
 const details: TestDetails = {
   steps: [
     {
-      title: 'Create a launch link in the wallet for JoBet123 in es-ES',
+      title: 'Create a launch link',
       seconds: 4,
       failed: false,
     },
-    { title: 'Open the game and read its configuration', seconds: 5, failed: false },
+    { title: 'Open the launch link', seconds: 5, failed: false },
     { title: 'Check that the balance is shown', seconds: 0.4, failed: false, level: 1 },
+    { title: 'Choose a later event', seconds: 1, failed: false },
+    { title: 'Choose the event at 07:36 PM', seconds: 0, failed: false, level: 1 },
+    { title: 'Open the bet history', seconds: 1, failed: false },
     { title: 'Check: Calls were sent with empty or undefined values', seconds: 1, failed: true },
   ],
   notes: [],
@@ -86,10 +89,24 @@ const details: TestDetails = {
   ],
   console: [],
   pages: ['http://game.example/'],
+  pictures: ['The place of the error'],
   leftOut: 0,
 };
 mkdirSync(path.join(dataFolder, newDetails), { recursive: true });
 writeFileSync(path.join(dataFolder, newDetails, `${brokenKey}.json`), JSON.stringify(details));
+const browser = await chromium.launch();
+// A sample game, so that the tutorial shows no real player.
+const game = await browser.newPage({ viewport: { width: 640, height: 230 } });
+await game.setContent(`<body style="margin:0;padding:24px;font:16px sans-serif;background:#eef1f6">
+  <div style="background:#fff;border-radius:12px;padding:18px 22px">
+    <b>MY BETS</b><p>Football, Eagles +2.5</p>
+    <span style="outline:4px solid #e00000;outline-offset:6px">Your bets cannot be shown</span>
+  </div></body>`);
+writeFileSync(
+  path.join(dataFolder, newDetails, pictureFile(brokenKey, 0)),
+  await game.screenshot(),
+);
+await game.close();
 new ResultStore(dataFolder).save(
   daily.id,
   {
@@ -144,7 +161,6 @@ new ResultStore(dataFolder).save(
 );
 
 const app = await openApp(async () => catalogue, project, dataFolder);
-const browser = await chromium.launch();
 try {
   mkdirSync(target, { recursive: true });
   const page = await browser.newPage({ viewport: { width: 1200, height: 760 } });
@@ -190,6 +206,8 @@ try {
   await page.setViewportSize({ width: 1200, height: 1500 });
   await picture('5-results');
   await page.locator('.failures .test > summary').click();
+  await page.setViewportSize({ width: 1200, height: 2400 });
+  await page.getByRole('img', { name: /Picture of the error/ }).waitFor();
   await page.locator('.reproduce').screenshot({ path: path.join(target, '9-steps.png') });
   const report = page.getByRole('group', { name: `For developers, ${brokenKey}` });
   await report.screenshot({ path: path.join(target, '8-developers.png') });

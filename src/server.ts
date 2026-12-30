@@ -280,14 +280,33 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
       return reply.header('Cache-Control', 'no-store').send(details);
     },
   );
-  app.post<{ Params: { slot: string } }>('/api/results/:slot/pdf', async (request, reply) => {
-    const { name, result } = readResult(request.params.slot);
-    const pdf = await makePdf(
-      options.browser(),
-      summaryHtml(project.name, name, result, project.languages),
-    );
-    return reply.type('application/pdf').send(pdf);
-  });
+  app.get<{ Params: { slot: string; id: string; index: string } }>(
+    '/api/results/:slot/tests/:id/pictures/:index',
+    (request, reply) => {
+      const { slot, id, index } = request.params;
+      const known = readResult(slot).result.tests.some((test) => keyOf(test) === id);
+      const image = known && results.picture(slot, id, Number(index));
+      if (!image) throw new UserError('This picture was not saved. Run the test again.');
+      return reply.header('Cache-Control', 'no-store').type('image/png').send(image);
+    },
+  );
+  app.post<{ Params: { slot: string; kind: string } }>(
+    '/api/results/:slot/pdf/:kind',
+    async (request, reply) => {
+      const { slot, kind } = request.params;
+      const { name, result } = readResult(slot);
+      const full = kind === 'full' && {
+        read: (key: string) => results.details(slot, key),
+        picture: (key: string, index: number) => results.picture(slot, key, index),
+        about: savedValues?.modules ?? {},
+      };
+      const pdf = await makePdf(
+        options.browser(),
+        summaryHtml(project.name, name, result, project.languages, full || undefined),
+      );
+      return reply.type('application/pdf').send(pdf);
+    },
+  );
   app.post<{ Body: { ids?: unknown; name?: unknown } }>(
     '/api/tests/pdf',
     async (request, reply) => {
@@ -302,12 +321,17 @@ export async function startServer(options: ServerOptions): Promise<FastifyInstan
   const requireNoRun = () => {
     if (runs.progress) throw new UserError('Wait for the test run to finish, or stop it.');
   };
-  const reports = new Reports(project.folder);
+  const reports = new Reports(project.folder, results.reportsFolder);
   app.addHook('onClose', () => reports.close());
-  app.post<{ Params: { name: string } }>('/api/reports/:name', async (request) => {
-    requireNoRun();
-    return { url: await reports.open(request.params.name) };
-  });
+  app.post<{ Params: { slot: string; name: string } }>(
+    '/api/reports/:slot/:name',
+    async (request) => {
+      requireNoRun();
+      const { slot, name } = request.params;
+      readResult(slot);
+      return { url: await reports.open(slot, name) };
+    },
+  );
   app.addContentTypeParser('application/zip', { parseAs: 'buffer' }, (_request, body, done) =>
     done(null, body),
   );

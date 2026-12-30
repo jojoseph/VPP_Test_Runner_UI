@@ -51,7 +51,7 @@ export function ResultsPage({ state, slot, setSlot, tell, onSelectFailed, onPdf 
   const { run, runError } = state;
   const startedAt = state.results.find((item) => item.slot === slot)?.startedAt;
   const [loaded, setLoaded] = useState<{ key: string; result: SavedResult }>();
-  const [making, setMaking] = useState(false);
+  const [making, setMaking] = useState('');
   const [language, setLanguage] = useState('');
   const key = `${slot} ${startedAt}`;
   const result = startedAt && loaded?.key === key ? loaded.result : undefined;
@@ -73,7 +73,7 @@ export function ResultsPage({ state, slot, setSlot, tell, onSelectFailed, onPdf 
     // Opened at once, because browsers block tabs that open after a wait.
     const tab = window.open('', '_blank');
     try {
-      const { url } = await post<{ url: string }>(`reports/${name}`);
+      const { url } = await post<{ url: string }>(`reports/${slot}/${name}`);
       if (tab) tab.location.href = url;
       else tell('Allow pop-ups for this page, then try again.');
     } catch (error) {
@@ -126,27 +126,36 @@ export function ResultsPage({ state, slot, setSlot, tell, onSelectFailed, onPdf 
         {(['html', 'allure'] as const).map((name) => (
           <button
             key={name}
-            disabled={!!run}
-            title="The latest run on this PC, in a new tab"
+            disabled={!result || !!run}
+            title="The report of these results, in a new tab"
             onClick={() => void openReport(name)}
           >
             {name === 'html' ? 'Playwright report' : 'Allure report'}
           </button>
         ))}
-        <button
-          className="main"
-          disabled={!result || !!live || making}
-          onClick={async () => {
-            setMaking(true);
-            await onPdf(
-              `results/${slot}/pdf`,
-              `${slot === noSuite ? appName : nameOf(slot)} ${fileTime(result!.startedAt)}`,
-            );
-            setMaking(false);
-          }}
-        >
-          {making ? 'Making PDF…' : 'Summary PDF'}
-        </button>
+        {(['summary', 'full'] as const).map((kind) => (
+          <button
+            key={kind}
+            className={kind === 'full' ? 'main' : undefined}
+            disabled={!result || !!live || !!making}
+            title={
+              kind === 'full'
+                ? 'With pictures, steps and API calls of failed tests. For the team only'
+                : 'Short, without players, addresses and technical details. For clients'
+            }
+            onClick={async () => {
+              setMaking(kind);
+              const name = slot === noSuite ? appName : nameOf(slot);
+              await onPdf(
+                `results/${slot}/pdf/${kind}`,
+                `${name}${kind === 'full' ? ' full results' : ''} ${fileTime(result!.startedAt)}`,
+              );
+              setMaking('');
+            }}
+          >
+            {making === kind ? 'Making PDF…' : kind === 'full' ? 'Full PDF' : 'Summary PDF'}
+          </button>
+        ))}
       </div>
 
       {run && (
