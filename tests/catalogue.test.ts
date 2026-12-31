@@ -32,6 +32,15 @@ test('UI-AC-07: suites follow the rules, one area at a time', () => {
   assert.equal(idsIn(catalogue, 'regression').length, 8);
 });
 
+test('criteria of the single game suite are told apart from its test cases', () => {
+  const { tests } = buildCatalogue(
+    [file('single/games/a.spec.ts', [['SLP_001: a', ['positive', 'SG-SLP-AC01', 'SG-SLP-001']]])],
+    [],
+  );
+  assert.deepEqual(tests[0]?.criteria, ['SG-SLP-AC01']);
+  assert.deepEqual(tests[0]?.tags, ['positive', 'SG-SLP-001']);
+});
+
 test('IDs above 999 are sorted by number', () => {
   const { tests } = buildCatalogue(
     [

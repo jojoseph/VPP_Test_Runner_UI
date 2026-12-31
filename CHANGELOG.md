@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Disclaimer** link in a new footer on every screen. It opens a pop-up that states the app was built with AI help, that occasional errors may occur, and how to report issues or request features by email. The wording and contact live in one locked file, `web/disclaimer.ts`, changed only when the owner's password code is given (a working rule, not a technical control). `tutorialUI.md` describes it and the tutorial screenshots were refreshed to show the footer.
+
+### Fixed
+
+- `scripts/tutorial-pictures.ts` now expands the test areas before ticking the first three tests. The list groups by area and collapses them once there are more than 200 tests, and it is virtualised, so the first test's checkbox (API_001) was not in the page and `npm run pictures` timed out.
 - **Money of the bets** on the Results screen and in the full PDF: for each bet the price, stake, payout, balances, result, paid amount and whether History agrees, with the totals. A wrong amount is marked and explained. It appears when a test of the run placed a bet, and needs the test scripts 0.12.0.
 
 ## 2026-12-30

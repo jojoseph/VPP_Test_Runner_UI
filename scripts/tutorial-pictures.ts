@@ -198,6 +198,10 @@ try {
   const picture = (name: string) => page.screenshot({ path: path.join(target, `${name}.png`) });
 
   await page.goto(app.address);
+  // With more than 200 tests the areas start collapsed, and the list is virtualized, so a test's
+  // checkbox is not in the page until its area is open. Open them before ticking the first few.
+  const expandAll = page.getByRole('button', { name: 'Expand all' });
+  if (await expandAll.count()) await expandAll.click();
   for (const id of ids.slice(0, 3)) {
     await page.getByRole('checkbox', { name: new RegExp(id) }).check();
   }

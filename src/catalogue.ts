@@ -7,6 +7,9 @@ import { redact } from './redact.ts';
 
 export type SuiteName = 'regression' | 'sanity' | 'smoke';
 
+/** Such as AC-01, or SG-SLP-AC01 in the single game suite. SG-SLP-001 is a test case. */
+const criterionTag = /^(?:SG-[A-Z]+-)?AC-?\d+$/;
+
 export interface TestCase {
   id: string;
   title: string;
@@ -59,8 +62,8 @@ export function buildCatalogue(suites: ListedSuite[], exclude: string[]): Catalo
           launch: launchOf(file),
           file,
           listLine: [file, ...titles].join(' › '),
-          criteria: tags.filter((tag) => /^AC-\d+$/.test(tag)),
-          tags: tags.filter((tag) => !/^AC-\d+$/.test(tag)),
+          criteria: tags.filter((tag) => criterionTag.test(tag)),
+          tags: tags.filter((tag) => !criterionTag.test(tag)),
           suites: [],
         });
       }

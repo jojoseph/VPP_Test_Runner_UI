@@ -9,6 +9,7 @@ import type { SavedSuite } from '../src/suites.ts';
 import { estimate, fileTime } from '../src/summary.ts';
 import { downloadPdf, loadState, post, put } from './api.ts';
 import { Dialog, type Question } from './Dialog.tsx';
+import { Disclaimer } from './Disclaimer.tsx';
 import { ScriptsPanel } from './ScriptsPanel.tsx';
 import { SharePanel } from './SharePanel.tsx';
 import { RunLanguages } from './Languages.tsx';
@@ -524,6 +525,7 @@ export function App() {
           )}
         </div>
       )}
+      <Disclaimer />
     </>
   );
 }
